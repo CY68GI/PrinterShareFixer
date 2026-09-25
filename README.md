@@ -1,6 +1,6 @@
 # 打印机共享修复工具
 
-[![build](https://github.com/你的用户名/你的仓库名/actions/workflows/build.yml/badge.svg)](https://github.com/你的用户名/你的仓库名/actions/workflows/build.yml)
+[![build](https://github.com/CY68GI/PrinterShareFixer/actions/workflows/build.yml/badge.svg)](https://github.com/CY68GI/PrinterShareFixer/actions/workflows/build.yml)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4)
