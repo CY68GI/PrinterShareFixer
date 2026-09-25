@@ -1,0 +1,14 @@
+# 编译产物（统一输出到 build 目录）
+build/
+bin/
+obj/
+dist/
+# 发布产物（由 package.ps1 生成，不纳入版本控制）
+release/
+# git 数据目录：本仓库的 .git 是指针文件，指向它（详见 README 的“版本控制”一节）
+.git-store/
+.vs/
+*.user
+*.suo
+*.binlog
+.preview/
