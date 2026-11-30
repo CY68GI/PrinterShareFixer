@@ -9,8 +9,8 @@
 输出：
   assets/icon/app-icon-256.png          预览图（透明背景）
   assets/icon/app-icon-1024.png         母版（透明背景）
-  src/PrinterShareFixer.App/Assets/app.ico   多尺寸图标（16/24/32/48/64/128/256）
-  src/PrinterShareFixer.App/Assets/app-icon.png  界面标题栏使用的小图（256×256）
+  src/PrinterShareFixer/UI/Assets/app.ico   多尺寸图标（16/24/32/48/64/128/256）
+  src/PrinterShareFixer/UI/Assets/app-icon.png  界面标题栏使用的小图（256×256）
 
 用法：
   python make_icon.py            生成图标
@@ -30,10 +30,10 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-ICO_PATH = os.path.join(REPO_ROOT, "src", "PrinterShareFixer.App", "Assets", "app.ico")
+ICO_PATH = os.path.join(REPO_ROOT, "src", "PrinterShareFixer", "UI", "Assets", "app.ico")
 PREVIEW_PATH = os.path.join(HERE, "app-icon-256.png")
 MASTER_PATH = os.path.join(HERE, "app-icon-1024.png")
-APP_PNG_PATH = os.path.join(REPO_ROOT, "src", "PrinterShareFixer.App", "Assets", "app-icon.png")
+APP_PNG_PATH = os.path.join(REPO_ROOT, "src", "PrinterShareFixer", "UI", "Assets", "app-icon.png")
 
 ICON_SIZES = [16, 24, 32, 48, 64, 128, 256]
 SUPERSAMPLE = 8

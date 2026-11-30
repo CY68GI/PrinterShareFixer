@@ -3,8 +3,9 @@ build/
 bin/
 obj/
 dist/
-# 发布产物（由 package.ps1 生成，不纳入版本控制）
-release/
+# 解压后的发布目录不纳入版本控制；可分发 zip 按发布要求提交
+release/*
+!release/*.zip
 # 发布专用目录（由 tools/export-github-repo.ps1 生成，只用于上传 GitHub）
 github-repo/
 # git 数据目录：本仓库的 .git 是指针文件，指向它（详见 README 的“版本控制”一节）

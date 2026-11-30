@@ -15,10 +15,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$manifest = "$root\src\PrinterShareFixer.App\app.asinvoker.manifest"
+$manifest = "$root\src\PrinterShareFixer\UI\app.asinvoker.manifest"
 
 Write-Host "== Building UI preview (no administrator manifest) ==" -ForegroundColor Cyan
-dotnet publish "$root\src\PrinterShareFixer.App\PrinterShareFixer.App.csproj" `
+dotnet publish "$root\src\PrinterShareFixer\PrinterShareFixer.csproj" `
     -c $Configuration `
     -r win-x64 `
     -p:ApplicationManifest="$manifest" `

@@ -12,10 +12,10 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
 $files = @(
-    "$root\src\PrinterShareFixer.Core\Profiles\CommonSteps.cs"
-    "$root\src\PrinterShareFixer.Core\Profiles\RoleSteps.cs"
-    "$root\src\PrinterShareFixer.Core\Runtime\SystemSnapshot.cs"
-    "$root\src\PrinterShareFixer.Core\Diagnostics\DiagnosticReport.cs"
+    "$root\src\PrinterShareFixer\Core\Profiles\CommonSteps.cs"
+    "$root\src\PrinterShareFixer\Core\Profiles\RoleSteps.cs"
+    "$root\src\PrinterShareFixer\Core\Runtime\SystemSnapshot.cs"
+    "$root\src\PrinterShareFixer\Core\Diagnostics\DiagnosticReport.cs"
 )
 
 $total = 0
@@ -24,7 +24,7 @@ $normalised = 0
 
 foreach ($file in $files) {
     $text = Get-Content -LiteralPath $file -Raw -Encoding UTF8
-    $blocks = [regex]::Matches($text, '(?s)(?<interp>\$?)"""\r?\n(?<body>.*?)\r?\n\s*"""')
+    $blocks = [regex]::Matches($text, '(?s)(?<dollars>\${0,2})"""\r?\n(?<body>.*?)\r?\n\s*"""')
     $index = 0
     foreach ($block in $blocks) {
         $index++

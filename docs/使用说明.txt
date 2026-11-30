@@ -21,13 +21,14 @@
 
 二、运行环境
    Windows 10 1809 及以上 / Windows 11，64 位（x64）。
-   本目录是自包含版本：目标电脑不需要安装 .NET 或其它运行时，
-   把整个文件夹拷过去就能用（不要只拷 exe 这一个文件）。
+   请先查看本目录中的“运行前必读”。如果文件名带有“requires-dotnet”，
+   首次使用前需要安装 .NET 10 运行时；Windows App SDK 已随程序打包。
+   无论哪种版本，都要保留整个文件夹，不要只拷 exe 这一个文件。
 
 三、使用方法
    1. 把整个文件夹拷到需要修复的那台电脑上（U 盘、共享目录、网盘都行）。
-   2. 双击 PrinterShareFixer.exe，Windows 会弹出“用户账户控制”，
-      选择“是”（程序需要管理员权限才能修改服务和防火墙）。
+   2. 双击 PrinterShareFixer.exe，程序会以普通用户权限启动，可以先查看状态和诊断信息；
+      点击修复时会提示“以管理员身份重新启动”，在用户账户控制里选择“是”即可。
    界面左边是导航栏，一共三项：
        修复打印机共享    一键修复（本文档主要讲这个）
        打印机信息        查看本机装了哪些打印机、哪些已共享，还有电脑名/用户类型/IP
@@ -124,17 +125,22 @@
      更新只替换程序目录，不会动这些数据；
    · 如果提示更新失败（网络不通、程序目录只读、权限不足等），
      点“打开下载页”手动下载覆盖即可，旧版本仍然可用。
+    · 如果提示“新版本已经安装，但无法自动重新启动”，说明程序文件已经替换成功，
+      直接打开本目录的 PrinterShareFixer.exe 即可；只有新程序本身无法运行时，
+      才使用更新备份中的 .old-日期时间 目录手动回滚。
 
-七、命令行版本（可选，见 psfix-cli 文件夹）
+七、命令行版本（可选，使用同目录的 psfix.cmd）
    适合批量处理或远程排查：
-        psfix version                           查看版本号与更新内容
-        psfix detect                            只读检测，不改任何设置
-        psfix update                            检查是否有新版本
-        psfix update --stage                    下载并解压更新包到临时目录（不替换程序）
-        psfix plan win11-consumer               查看客户端方案包含哪些动作
-        psfix run win10-provider                预演（不会真的修改）
-        psfix run win11-consumer --yes --target 192.168.1.10
+        psfix.cmd version                       查看版本号与更新内容
+        psfix.cmd detect                        只读检测，不改任何设置
+        psfix.cmd update                        检查是否有新版本
+        psfix.cmd update --stage                下载并解压更新包到临时目录（不替换程序）
+        psfix.cmd plan win11-consumer           查看客户端方案包含哪些动作
+        psfix.cmd run win10-provider            预演（不会真的修改）
+        psfix.cmd run win11-consumer --yes --target 192.168.1.10
                                                 真正执行（需在管理员命令行里运行）
+
+    也可以直接运行 PrinterShareFixer.exe help。发布包不再单独提供 psfix.exe。
 
    注意：发行版不带 .NET 运行时，运行前需要先安装 .NET 10 运行时（x64），
    安装地址见包内的“运行前必读”说明或 https://dotnet.microsoft.com/download/dotnet/10.0

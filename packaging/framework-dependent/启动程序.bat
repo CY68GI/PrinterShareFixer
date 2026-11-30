@@ -5,7 +5,7 @@ rem Friendly launcher for the "framework dependent" package.
 rem Checks for the .NET 10 runtime and opens the download page when it is missing.
 rem This file is intentionally ASCII-only; see the Chinese readme next to it.
 
-set "APP=%~dp0PrinterShareFixer-win-x64-requires-dotnet\PrinterShareFixer.exe"
+set "APP=%~dp0PrinterShareFixer.exe"
 
 if not exist "%APP%" (
     echo Application not found:

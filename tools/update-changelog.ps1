@@ -1,6 +1,6 @@
 <#
     Regenerates CHANGELOG.md from the release notes that the app itself shows
-    (src/PrinterShareFixer.Core/AppInfo.cs). Run this after adding a release note
+    (src/PrinterShareFixer/Core/AppInfo.cs). Run this after adding a release note
     so the repository changelog and the in-app "settings" dialog never drift apart.
 
     This file is intentionally ASCII-only.
@@ -11,9 +11,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $target = Join-Path $root 'CHANGELOG.md'
 
-$markdown = & dotnet run --project "$root\src\PrinterShareFixer.Cli" --no-build -- version --markdown
+$markdown = & dotnet run --project "$root\src\PrinterShareFixer" --no-build -- version --markdown
 if ($LASTEXITCODE -ne 0) {
-    throw 'psfix version --markdown failed; build the CLI first (build.ps1).'
+    throw 'PrinterShareFixer version --markdown failed; build the unified project first (build.ps1).'
 }
 
 $markdown | Out-File -LiteralPath $target -Encoding utf8

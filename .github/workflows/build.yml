@@ -25,22 +25,36 @@ jobs:
         shell: pwsh
         run: ./tools/check-scripts.ps1
 
+      - name: Check project architecture
+        shell: pwsh
+        run: ./tools/check-architecture.ps1
+
       - name: Restore
         run: dotnet restore PrinterShareFixer.sln
 
       - name: Build
         run: dotnet build PrinterShareFixer.sln -c Release --no-restore
 
-      - name: Publish (framework dependent, this is what the releases ship)
-        run: >
-          dotnet publish src/PrinterShareFixer.App/PrinterShareFixer.App.csproj
-          -c Release -r win-x64 --self-contained false
-          -p:WindowsAppSDKSelfContained=true -p:Platform=x64
-          -o artifacts/app-framework-dependent
+      - name: Test (non-GUI)
+        run: dotnet test PrinterShareFixer.sln -c Release --no-build --no-restore --filter "FullyQualifiedName!~GuiProcessTests"
+
+      - name: Package framework-dependent release
+        shell: pwsh
+        run: ./package.ps1 -Variant FrameworkDependent
+
+      - name: Verify package layout
+        shell: pwsh
+        run: ./tools/check-package.ps1 -RequireRuntimeGuide
+
+      - name: Verify GUI package layout
+        shell: pwsh
+        run: |
+          ./tools/check-gui-package.ps1 -SelfTest
+          ./tools/check-gui-package.ps1
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: PrinterShareFixer-build
-          path: artifacts
+          path: release/*.zip
           retention-days: 7

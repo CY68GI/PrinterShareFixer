@@ -4,8 +4,7 @@
     By default only the framework dependent ("slim") package is produced, because
     that is what the GitHub releases ship:
 
-      release\PrinterShareFixer-win-x64-requires-dotnet\      runnable app
-      release\psfix-cli-win-x64-requires-dotnet\              command line tool
+      release\PrinterShareFixer-win-x64-requires-dotnet\      runnable app + psfix.cmd
       release\PrinterShareFixer-<version>-win-x64-requires-dotnet.zip
 
     Add -Variant All (or -Variant SelfContained) when you also want the big
@@ -18,10 +17,10 @@
     is the .NET runtime.
 
     Layout inside every archive:
-      <package>/PrinterShareFixer-win-x64[-requires-dotnet]/   the app
-      <package>/psfix-cli-win-x64[-requires-dotnet]/           the CLI
-      <package>/<guide>.txt                                    usage guide
-      <package>/<extra>                                        only for the slim package
+      <package>/PrinterShareFixer-win-x64[-requires-dotnet]/   the complete product
+      <product>/PrinterShareFixer.exe                          the primary executable
+      <product>/psfix.cmd                                      CLI compatibility launcher
+      <product>/<guide>.txt                                    usage and runtime guides
 
     Usage:
       powershell -ExecutionPolicy Bypass -File .\package.ps1
@@ -48,7 +47,7 @@ $docsRoot = "$root\docs"
 $extraRoot = "$root\packaging"
 
 $versionMatch = [regex]::Match(
-    (Get-Content "$root\src\PrinterShareFixer.App\PrinterShareFixer.App.csproj" -Raw),
+    (Get-Content "$root\src\PrinterShareFixer\PrinterShareFixer.csproj" -Raw),
     '<Version>([^<]+)</Version>')
 $version = if ($versionMatch.Success) { $versionMatch.Groups[1].Value.Trim() } else { '0.0.0' }
 
@@ -146,68 +145,51 @@ function New-Package {
         [string]$ExtraDocs
     )
 
-    $appDir = "$releaseRoot\PrinterShareFixer-$RuntimeIdentifier$Suffix"
-    $cliDir = "$releaseRoot\psfix-cli-$RuntimeIdentifier$Suffix"
-    $staging = "$releaseRoot\.staging$Suffix"
+    $productDir = "$releaseRoot\PrinterShareFixer-$RuntimeIdentifier$Suffix"
     $packageName = "PrinterShareFixer-$version-$RuntimeIdentifier$Suffix"
     $archive = "$releaseRoot\$packageName.zip"
 
     Write-Host "== Publishing $Label ==" -ForegroundColor Cyan
-    Remove-Safely $appDir
-    Remove-Safely $cliDir
-    Remove-Safely $staging
+    Remove-Safely $productDir
 
-    dotnet publish "$root\src\PrinterShareFixer.App\PrinterShareFixer.App.csproj" `
+    dotnet publish "$root\src\PrinterShareFixer\PrinterShareFixer.csproj" `
         -c $Configuration `
         -r $RuntimeIdentifier `
         --self-contained $SelfContained `
         -p:WindowsAppSDKSelfContained=true `
         -p:Platform=x64 `
         -p:PathMap="$root=." `
-        -o $appDir
-    if ($LASTEXITCODE -ne 0) { throw "publish failed: app ($Label)" }
-
-    dotnet publish "$root\src\PrinterShareFixer.Cli\PrinterShareFixer.Cli.csproj" `
-        -c $Configuration `
-        -r $RuntimeIdentifier `
-        --self-contained $SelfContained `
-        -p:PathMap="$root=." `
-        -o $cliDir
-    if ($LASTEXITCODE -ne 0) { throw "publish failed: cli ($Label)" }
+        -o $productDir
+    if ($LASTEXITCODE -ne 0) { throw "publish failed: $Label" }
 
     $guides = Get-GuideFiles -ExtraSource $ExtraDocs
-
-    # the app folder carries the text guides (so a user who copies only the app
-    # folder still has the instructions)
-    $appGuides = @($guides.General) + @($guides.Extra | Where-Object { $_.Extension -eq '.txt' })
-    foreach ($file in $appGuides) {
-        Copy-GuideFile -Source $file.FullName -Destination $appDir
+    $allGuides = @($guides.General) + @($guides.Extra)
+    foreach ($file in $allGuides) {
+        Copy-GuideFile -Source $file.FullName -Destination $productDir
     }
 
-    # the package root carries every guide, plus helper files such as the
-    # "run me" batch file and the download shortcut
-    $rootGuides = @($guides.General) + @($guides.Extra)
-    if ($rootGuides.Count -gt 0) {
-        New-Item -ItemType Directory -Force -Path $staging | Out-Null
-        foreach ($file in $rootGuides) {
-            Copy-GuideFile -Source $file.FullName -Destination $staging
-        }
+    Copy-Item -LiteralPath "$extraRoot\psfix.cmd" -Destination (Join-Path $productDir 'psfix.cmd') -Force
+
+    $primaryExe = Join-Path $productDir 'PrinterShareFixer.exe'
+    if (-not (Test-Path -LiteralPath $primaryExe -PathType Leaf)) {
+        throw "The published product does not contain PrinterShareFixer.exe: $productDir"
     }
 
-    Write-Host ("   app folder : " + $appDir)
-    Write-Host ("   guides     : " + $appGuides.Count + " in app folder, " + $rootGuides.Count + " at package root")
+    if (Test-Path -LiteralPath (Join-Path $productDir 'psfix.exe')) {
+        throw "The published product must not contain a separately built psfix.exe."
+    }
+
+    & "$root\tools\check-package.ps1" `
+        -ProductDirectory $productDir `
+        -RequireRuntimeGuide:($Suffix -eq '-requires-dotnet')
+
+    Write-Host ("   product    : " + $productDir)
+    Write-Host ("   guides     : " + $allGuides.Count + " in product directory")
 
     if (-not $SkipArchive) {
-        $sources = @($appDir, $cliDir)
-        if ($rootGuides.Count -gt 0) {
-            $sources += $staging
-        }
-
-        $sizeMb = New-Archive -PackageName $packageName -Sources $sources -ArchivePath $archive
+        $sizeMb = New-Archive -PackageName $packageName -Sources @($productDir) -ArchivePath $archive
         Write-Host ("   archive    : " + (Split-Path -Leaf $archive) + " ($sizeMb MB)") -ForegroundColor Green
     }
-
-    Remove-Safely $staging
 }
 
 New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null

@@ -28,7 +28,7 @@ connects to it).
 - **可观测**：修复前检测、逐项进度、每步耗时、完整日志；修改前自动备份注册表，可回滚。
 - **客户端连通性诊断**：填入对方电脑名或 IP，自动测试名称解析、ping、TCP 445/135、共享列表。
 - **应用内自动更新**：设置里「检查更新」→「立即更新并重启」，自动从 GitHub Releases 下载、校验、替换并重启，不用重新下载整个包。
-- **命令行工具 `psfix`**：`detect` / `plan` / `run` / `version`，适合批量部署与远程排查。
+- **命令行兼容入口 `psfix.cmd`**：`detect` / `plan` / `run` / `version` / `diag`，与 GUI 共用同一个 `PrinterShareFixer.exe`，适合批量部署与远程排查。
 - 界面使用 WinUI 3（Windows App SDK 2.4 + .NET 10），自带应用图标，支持深浅色主题。
 
 ## 下载
@@ -37,7 +37,7 @@ connects to it).
 
 | 压缩包 | 体积 | 说明 |
 | --- | --- | --- |
-| `PrinterShareFixer-<版本>-win-x64-requires-dotnet.zip` | 约 59 MB | 解压即用；**首次使用需要安装 [.NET 10 运行时](https://dotnet.microsoft.com/download/dotnet/10.0)（x64）**，包内附「运行前必读」与 `启动程序.bat`：没装运行时会用中文提示并自动打开下载页 |
+| `PrinterShareFixer-<版本>-win-x64-requires-dotnet.zip` | 约 55 MB | 解压即用；**首次使用需要安装 [.NET 10 运行时](https://dotnet.microsoft.com/download/dotnet/10.0)（x64）**，包内附「运行前必读」与 `启动程序.bat`：没装运行时会用中文提示并自动打开下载页 |
 
 发行版刻意**只提供不带运行时和其他依赖的精简包**（体积约为完整包的一半以下），
 Windows App SDK 已随程序打包，所以唯一的额外依赖就是 .NET 运行时。
@@ -48,7 +48,7 @@ Windows App SDK 已随程序打包，所以唯一的额外依赖就是 .NET 运�
 1. 解压压缩包（**整个文件夹一起**，不要只拷 exe）。
 2. 推荐双击包内的 **`启动程序.bat`**：它会先检查 .NET 10 运行时，装了就直接启动程序，没装就用中文提示并打开下载页。
    直接双击 `PrinterShareFixer.exe` 也可以，运行时缺失时 Windows 会弹出「必须安装 .NET」的提示框。
-3. 在"用户账户控制"里选"是"（修改服务和防火墙需要管理员权限）。
+3. 程序默认以普通用户权限启动，可先查看状态、打印机信息和诊断报告；点击修复时会提示"以管理员身份重新启动"，在 UAC 中选"是"即可。
 4. 界面第一步选这台电脑的角色，第二步选这台电脑的系统（会自动标出推荐项），点按钮开始修复。
 
 > 用打印机的那台电脑连不上时，一般两台电脑各跑一次最稳妥：
@@ -161,15 +161,17 @@ RPC 隐私认证未关闭、驱动安装受限、受保护的打印模式开启�
 ```
 .
 ├─ src/                                  源代码（不含任何可执行文件）
-│  ├─ PrinterShareFixer.App/             WinUI 3 界面程序
-│  ├─ PrinterShareFixer.Core/            修复与检测逻辑（界面 / 命令行共用）
-│  └─ PrinterShareFixer.Cli/             命令行工具 psfix
+│  └─ PrinterShareFixer/                 唯一产品项目
+│     ├─ UI/                             WinUI 3 界面
+│     ├─ Core/                           修复、检测、诊断与更新逻辑
+│     └─ Cli/                            命令行宿主与兼容入口
+├─ tests/PrinterShareFixer.Tests/        独立测试项目（不进入发布包）
 ├─ docs/                                 文档
 │  └─ 使用说明.txt                       给最终用户的使用说明
 ├─ packaging/                            打包时附带的文件（运行前必读、启动脚本）
 ├─ tools/                                开发用脚本（内嵌 PowerShell 脚本语法自检等）
 ├─ assets/icon/                          图标母版与生成脚本
-├─ .github/workflows/build.yml           GitHub Actions：编译 + 产出两种发布包
+├─ .github/workflows/build.yml           GitHub Actions：编译、测试、打包并上传 zip
 ├─ build.ps1                             编译（输出到 build/）
 ├─ package.ps1                           打包（输出到 release/，两种版本）
 ├─ preview-ui.ps1                        免提权的界面预览版（开发调试用）
@@ -178,8 +180,8 @@ RPC 隐私认证未关闭、驱动安装受限、受保护的打印模式开启�
 └─ PrinterShareFixer.sln
 ```
 
-`build/`、`release/` 等产物不入库（见 `.gitignore`），发布包通过
-GitHub Releases 或 `package.ps1` 提供。
+`build/` 和解压后的 `release/` 产品目录不入库；为便于交付，当前版本的可分发 zip
+保存在 `release/` 并纳入 Git。新的发布包仍由 `package.ps1` 生成，并可上传到 GitHub Releases。
 
 ## 构建与打包
 
@@ -189,9 +191,11 @@ GitHub Releases 或 `package.ps1` 提供。
 # 编译（输出到 build/）
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
-# 打包出两种发布包（输出到 release/）
+# 打包默认的不带运行时版本（输出到 release/）
 powershell -ExecutionPolicy Bypass -File .\package.ps1
 powershell -ExecutionPolicy Bypass -File .\package.ps1 -Variant FrameworkDependent   # 只打不自带运行时的版本
+dotnet test .\PrinterShareFixer.sln -c Release --no-restore   # 单元、进程和 GUI 烟测
+pwsh -NoProfile -File .\tools\check-architecture.ps1           # 检查 UI/Core/Cli 边界
 
 # 提交前自检：把源码里所有内嵌 PowerShell 脚本过一遍语法
 powershell -ExecutionPolicy Bypass -File .\tools\check-scripts.ps1
@@ -205,14 +209,16 @@ powershell -ExecutionPolicy Bypass -File .\tools\update-changelog.ps1
 ## 命令行工具
 
 ```powershell
-psfix version [--markdown]        # 版本号与各版本更新内容（--markdown 输出 GitHub 用格式）
-psfix detect                      # 只读检测（--role consumer 按客户端视角，--verbose 打印日志）
-psfix plan win11-consumer         # 查看某个方案包含哪些动作
-psfix run win11-consumer --yes --target 192.168.1.10
+psfix.cmd version [--markdown]    # 版本号与各版本更新内容（--markdown 输出 GitHub 用格式）
+psfix.cmd detect                  # 只读检测（--role consumer 按客户端视角，--verbose 打印日志）
+psfix.cmd plan win11-consumer     # 查看某个方案包含哪些动作
+psfix.cmd run win11-consumer --yes --target 192.168.1.10
                                   # 真正执行（需管理员命令行；--opt key=value 传高级选项）
 ```
 
 方案键：`win10-provider` / `win11-provider` / `win10-consumer` / `win11-consumer`。
+
+也可以直接运行 `PrinterShareFixer.exe help`。旧命令名 `psfix` 通过同目录的 `psfix.cmd` 兼容；不再单独发布 `psfix.exe`。
 
 ## 日志与回滚
 
@@ -220,6 +226,19 @@ psfix run win11-consumer --yes --target 192.168.1.10
   （无写入权限时退回 `%LOCALAPPDATA%\PrinterShareFixer\Logs`），日志里记录每个步骤的耗时。
 - 备份：`%ProgramData%\PrinterShareFixer\Backups\<时间戳>\*.reg`，
   双击对应 `.reg` 文件即可恢复到修复前的状态。
+
+自动更新前的旧程序目录会保留为同级的
+`PrinterShareFixer-win-x64[-requires-dotnet].old-<时间戳>`。如果新版本无法启动：
+
+1. 关闭所有 `PrinterShareFixer.exe` 进程；
+2. 把当前产品目录改名为 `*.failed-<时间戳>`；
+3. 把同级的 `*.old-<时间戳>` 改回原产品目录名；
+4. 如果备份里有 `legacy-psfix-cli` 且需要旧版独立 `psfix.exe`，把它移到上级并改名为对应的 `psfix-cli-win-x64[-requires-dotnet]`。
+
+新版统一目录通常不需要第 4 步，直接运行恢复目录中的 `PrinterShareFixer.exe` 或 `psfix.cmd` 即可。
+
+如果更新器提示“新版本已经安装，但无法自动重新启动”，不要回滚文件：直接运行产品目录中的
+`PrinterShareFixer.exe` 即可。该提示同时会给出更新备份和日志路径；只有新版本本身无法运行时才需要按上述步骤恢复 `.old-*` 目录。
 
 ## 常见报错对照
 

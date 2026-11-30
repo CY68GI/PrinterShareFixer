@@ -1,6 +1,17 @@
-﻿<!-- 本文件由 tools/update-changelog.ps1 自动生成，内容来自 src/PrinterShareFixer.Core/AppInfo.cs -->
+<!-- 本文件由 tools/update-changelog.ps1 自动生成，内容来自 src/PrinterShareFixer/Core/AppInfo.cs -->
 
 # 更新日志
+
+## [1.6.0] - 2026-11-30
+
+- 产品结构整合：WinUI、Core 和 CLI 合并为一个 PrinterShareFixer 产品项目，只生成一个 PrinterShareFixer.exe。
+- 一个发布目录和一个 zip：不再单独发布 psfix.exe 或 psfix-cli 文件夹；原有 psfix 命令通过同目录的 psfix.cmd 兼容。
+- 统一入口：更新模式优先，其次是 detect / plan / run / diag / version / update / help 命令，无参数时启动 WinUI。
+- 主程序改为普通用户权限启动：查看状态、打印机信息和诊断报告不再强制 UAC；开始修复时再按需以管理员身份重新启动。
+- 更新器加固：只允许替换已确认的 PrinterShareFixer 产品目录，并校验暂存更新根目录；目录替换成功后若无法自动重启，会提示手动启动并保留新版本与回滚备份。
+- 新增独立测试项目与架构检查，覆盖入口分派、退出码、取消、按需提权、更新包选择和 GUI 启动烟测。
+- CI 增加 GUI 包静态校验和自托管交互式 GUI 冒烟工作流；修复图标发布路径和嵌入 PowerShell 插值检查。
+- 打包、GitHub Actions、脚本检查、更新日志生成和预览脚本全部迁移到统一项目。
 
 ## [1.5.0] - 2026-09-27
 
