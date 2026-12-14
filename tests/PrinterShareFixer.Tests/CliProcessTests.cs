@@ -12,6 +12,10 @@ public sealed class CliProcessTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("打印机共享修复工具 - 命令行版", result.StandardOutput);
+        Assert.Contains("--json", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("130=用户取消", result.StandardOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("--source-policy", result.StandardOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("--mirror", result.StandardOutput, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -21,7 +25,7 @@ public sealed class CliProcessTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("打印机共享修复工具", result.StandardOutput);
-        Assert.Contains("v1.5.0", result.StandardOutput);
+        Assert.Contains("v1.7.0", result.StandardOutput);
     }
 
     [Fact]
@@ -64,6 +68,39 @@ public sealed class CliProcessTests
 
         Assert.Equal(130, result.ExitCode);
         Assert.Contains("操作已取消", result.StandardError);
+    }
+
+    [Theory]
+    [InlineData("--source-policy", "auto")]
+    [InlineData("--mirror", "https://mirror.example/{asset}")]
+    public async Task Update_RemovedSourceOptionWithJson_ExitsTwoAndEmitsOnlyJson(
+        string option,
+        string value)
+    {
+        var result = await RunCliAsync("update", option, value, "--json");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(result.StandardError));
+        using var document = System.Text.Json.JsonDocument.Parse(result.StandardOutput);
+        Assert.Equal("invalid-arguments", document.RootElement.GetProperty("status").GetString());
+        Assert.Equal(2, document.RootElement.GetProperty("exitCode").GetInt32());
+        Assert.Contains(option, document.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Update_CancellationWithJson_EmitsOneJsonDocument()
+    {
+        var result = await RunCliAsync(
+            TimeSpan.FromSeconds(30),
+            new Dictionary<string, string?> { ["PSF_TEST_CANCEL_AFTER_MS"] = "1" },
+            "update",
+            "--json");
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(result.StandardError));
+        using var document = System.Text.Json.JsonDocument.Parse(result.StandardOutput);
+        Assert.Equal("canceled", document.RootElement.GetProperty("status").GetString());
+        Assert.Equal(130, document.RootElement.GetProperty("exitCode").GetInt32());
     }
 
     private static Task<ProcessOutput> RunCliAsync(params string[] arguments) =>

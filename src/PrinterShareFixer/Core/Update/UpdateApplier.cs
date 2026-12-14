@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text;
 using PrinterShareFixer.Core.Runtime;
 
 namespace PrinterShareFixer.Core.Update;
@@ -207,17 +209,14 @@ public static class UpdateApplier
             log($"重新启动程序：{targetApplicationPath}");
             try
             {
+                string? startError = null;
                 var started = startApplication is null
-                    ? Process.Start(new ProcessStartInfo(targetApplicationPath)
-                    {
-                        UseShellExecute = true,
-                        WorkingDirectory = target,
-                    }) is not null
+                    ? TryStartApplication(targetApplicationPath, target, out startError)
                     : startApplication(targetApplicationPath);
 
                 if (!started)
                 {
-                    relaunchError = "系统未返回新进程。";
+                    relaunchError = startError ?? "系统未返回新进程。";
                     log($"自动重启失败：{relaunchError}");
                 }
             }
@@ -374,6 +373,14 @@ public static class UpdateApplier
 
     private static void ShowMessage(string message, bool error)
     {
+        if (string.Equals(
+                Environment.GetEnvironmentVariable("PSF_TEST_SUPPRESS_UPDATE_DIALOGS"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
         const uint MB_ICONERROR = 0x00000010;
         const uint MB_ICONINFORMATION = 0x00000040;
         try
@@ -386,6 +393,96 @@ public static class UpdateApplier
         }
     }
 
+    private static bool TryStartApplication(string executablePath, string workingDirectory, out string? error)
+    {
+        const uint SEM_FAILCRITICALERRORS = 0x0001;
+        const uint SEM_NOOPENFILEERRORBOX = 0x8000;
+
+        error = null;
+        var previousErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+        try
+        {
+            var startupInfo = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
+            var commandLine = new StringBuilder($"\"{executablePath}\"");
+            if (CreateProcessW(
+                    executablePath,
+                    commandLine,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    inheritHandles: false,
+                    creationFlags: 0,
+                    environment: IntPtr.Zero,
+                    workingDirectory,
+                    ref startupInfo,
+                    out var processInformation))
+            {
+                CloseHandle(processInformation.hThread);
+                CloseHandle(processInformation.hProcess);
+                return true;
+            }
+
+            error = new Win32Exception(Marshal.GetLastWin32Error()).Message;
+            return false;
+        }
+        finally
+        {
+            SetErrorMode(previousErrorMode);
+        }
+    }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateProcessW(
+        string applicationName,
+        StringBuilder commandLine,
+        IntPtr processAttributes,
+        IntPtr threadAttributes,
+        [MarshalAs(UnmanagedType.Bool)] bool inheritHandles,
+        uint creationFlags,
+        IntPtr environment,
+        string? currentDirectory,
+        ref STARTUPINFO startupInfo,
+        out PROCESS_INFORMATION processInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct STARTUPINFO
+    {
+        public int cb;
+        public string? lpReserved;
+        public string? lpDesktop;
+        public string? lpTitle;
+        public int dwX;
+        public int dwY;
+        public int dwXSize;
+        public int dwYSize;
+        public int dwXCountChars;
+        public int dwYCountChars;
+        public int dwFillAttribute;
+        public int dwFlags;
+        public short wShowWindow;
+        public short cbReserved2;
+        public IntPtr lpReserved2;
+        public IntPtr hStdInput;
+        public IntPtr hStdOutput;
+        public IntPtr hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_INFORMATION
+    {
+        public IntPtr hProcess;
+        public IntPtr hThread;
+        public int dwProcessId;
+        public int dwThreadId;
+    }
 }

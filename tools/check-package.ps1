@@ -7,6 +7,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Keep the functional filename check readable by Windows PowerShell 5.1 even
+# when this UTF-8-no-BOM file is parsed with the legacy ANSI code page.
+$runtimeGuidePrefix = -join @(
+    [char]0x8FD0, [char]0x884C, [char]0x524D, [char]0x5FC5, [char]0x8BFB
+)
+
 function Test-PackageLayout {
     param(
         [Parameter(Mandatory)][string]$Directory,
@@ -35,7 +41,8 @@ function Test-PackageLayout {
         }
 
         if ($RuntimeGuideRequired) {
-            $runtimeGuide = @(Get-ChildItem -LiteralPath $root -File -Filter '运行前必读*.txt')
+            $runtimeGuide = @(Get-ChildItem -LiteralPath $root -File -Filter '*.txt' |
+                Where-Object { $_.Name.StartsWith($runtimeGuidePrefix, [StringComparison]::Ordinal) })
             if ($runtimeGuide.Count -eq 0) {
                 $errors.Add('The framework-dependent product must contain a runtime guide.')
             }
@@ -62,7 +69,8 @@ if ($SelfTest) {
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $tempRoot 'PrinterShareFixer.exe') -Value 'fixture' -Encoding utf8
     Set-Content -LiteralPath (Join-Path $tempRoot 'psfix.cmd') -Value '@echo off' -Encoding utf8
-    Set-Content -LiteralPath (Join-Path $tempRoot '运行前必读.txt') -Value 'fixture' -Encoding utf8
+    $runtimeGuideFixture = Join-Path $tempRoot ($runtimeGuidePrefix + '.txt')
+    Set-Content -LiteralPath $runtimeGuideFixture -Value 'fixture' -Encoding utf8
 
     try {
         if (-not (Test-PackageLayout -Directory $tempRoot -RuntimeGuideRequired $true)) {
@@ -77,7 +85,7 @@ if ($SelfTest) {
         }
         Remove-Item -LiteralPath $extra -Recurse -Force
 
-        Remove-Item -LiteralPath (Join-Path $tempRoot '运行前必读.txt') -Force
+        Remove-Item -LiteralPath $runtimeGuideFixture -Force
         if (Test-PackageLayout -Directory $tempRoot -RuntimeGuideRequired $true) {
             throw 'Package self-test failed: a missing runtime guide was accepted.'
         }

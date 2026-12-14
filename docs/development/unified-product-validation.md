@@ -5,8 +5,8 @@ Validation date: 2026-11-30. Test host: Windows 10 Pro 22H2 build 19045.3803, x6
 ## Build and Automated Tests
 
 - Clean restore and Release build succeeded after removing generated `build/` output.
-- Full Release test suite: 46 passed, 0 failed, 0 skipped.
-- Hosted-CI-equivalent non-GUI suite: 45 passed.
+- Release non-GUI test suite: 104 passed, 0 failed, 0 skipped; update integration subset: 12 passed.
+- Update-specific GitHub-only tests: 6 passed; SMB signing non-regression tests: 4 passed; GUI package static checks passed. Interactive GUI smoke was not run in this non-interactive session.
 - Architecture check and package-layout self-test passed.
 - Embedded PowerShell script check: 67 scripts, no syntax errors.
 
@@ -49,6 +49,17 @@ Temporary-directory tests cover:
 - migration does not run when the application-directory swap fails;
 - a simulated old two-directory package becomes the unified one-primary-executable layout.
 
+## GitHub-Only Update Delivery Cleanup
+
+Validation date: 2026-12-12. The final update policy does not use mirror/proxy selection, a signed update manifest, ECDSA keys, Authenticode, PFX files, publisher certificates, certificate-store changes or release-signing Secrets.
+
+- The previous certificate-free signed-manifest fixture is superseded and is not part of the final update workflow.
+- `tools/test-release-checksums.ps1` passed with exact expected release files and rejected empty, missing, duplicate, unknown, malformed and mismatched checksum fixtures.
+- `tools/test-release-artifacts.ps1` passed with a synthetic unified ZIP; it accepted the matching `SHA256SUMS.txt` candidate and rejected unrelated signing metadata and a corrupted package.
+- The release workflow now separates read-only build checks from the tag-only publish job, requires the tag to match the product version, verifies the candidate, removes stale Release assets, and checks the public Release assets and GitHub-provided ZIP digest.
+
+The disposable packaged-update process evidence from the earlier implementation remains applicable to directory replacement, backup, rollback and restart handling. Final GitHub-only packaged-update and published-release evidence is recorded separately when the release gates pass.
+
 ## Printer-Sharing Regression Matrix
 
 All four profiles passed read-only `plan` and `run` preview checks from the packaged `psfix.cmd`:
@@ -85,7 +96,7 @@ The final `release/` directory was then rebuilt with the framework-dependent pac
 Final framework-dependent archive SHA-256:
 
 ```text
-07218CB9D7FA9FE9C114F14DB4C7FEB4A2FE9A539722F8A288BF5A97181FB4CD
+1A0C04E449B0531AB0D21953F249B97EF6451792822FEEF2E76731C3E78DA503
 ```
 
 ## Automatic Update From Previous Layout

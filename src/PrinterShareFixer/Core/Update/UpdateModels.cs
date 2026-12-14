@@ -56,6 +56,10 @@ public sealed record UpdateCheckResult(UpdateCheckStatus Status, UpdateRelease? 
 /// <summary>下载进度。</summary>
 public sealed record UpdateDownloadProgress(string Stage, long BytesReceived, long? TotalBytes)
 {
+    public string? FailureCategory { get; init; }
+
+    public string? IntegrityResult { get; init; }
+
     public double? Percent => TotalBytes is > 0
         ? Math.Min(100d, BytesReceived * 100d / TotalBytes.Value)
         : null;

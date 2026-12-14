@@ -29,11 +29,26 @@ internal static class CliHost
         }
         catch (OperationCanceledException)
         {
+            if (command == "update")
+            {
+                return UpdateCommandResultEmitter.Emit(
+                    ParseUpdateOptionsForFailure(args),
+                    new UpdateCommandResult("canceled", 130, "操作已取消。"));
+            }
+
             Console.Error.WriteLine("操作已取消。");
             return 130;
         }
         catch (Exception ex)
         {
+            if (command == "update")
+            {
+                var message = $"更新执行失败（{ex.GetType().Name}）。可手动下载：{UpdateChecker.ReleasesPageUrl}";
+                return UpdateCommandResultEmitter.Emit(
+                    ParseUpdateOptionsForFailure(args),
+                    new UpdateCommandResult("unexpected-error", 1, message));
+            }
+
             Console.Error.WriteLine($"执行失败：{ex.Message}");
             return 1;
         }
@@ -46,7 +61,8 @@ internal static class CliHost
 
             psfix detect                     检测当前机器的打印机共享相关状态（只读）
             psfix version [--markdown]       显示版本号与各版本更新内容（--markdown 输出 GitHub 用的 Markdown）
-            psfix update [--stage]           检查 GitHub 上的最新版本；--stage 会下载并解压到临时目录（不替换当前程序）
+            psfix update [--stage] [--json]
+                                             检查最新版本；--stage 下载、校验并解压到临时目录（不替换当前程序）
             psfix diag [--role provider|consumer] [--target <电脑名或IP>] [--no-connect]
                                              生成详细诊断报告（系统/网络/SMB/注册表/打印机/事件日志/连接尝试）
             psfix plan <方案>                打印修复方案包含的步骤与等价命令
@@ -63,6 +79,12 @@ internal static class CliHost
             其它参数：
               --role provider|consumer         detect 时按角色生成检测项
               --target <电脑名或IP>            客户端模式下要连接的电脑，用于连通性测试
+
+            update 专用参数：
+              --json                          stdout 只输出单个 JSON 结果
+
+            退出码：
+              0=成功或已是最新  1=检查/下载/校验失败  2=参数或配置错误  130=用户取消
 
             高级选项（--opt）：
               backup=true|false              修复前备份注册表（默认 true）
@@ -131,80 +153,127 @@ internal static class CliHost
     }
     private static async Task<int> UpdateAsync(string[] args, CancellationToken cancellationToken)
     {
-        var stage = args.Any(arg => arg.Equals("--stage", StringComparison.OrdinalIgnoreCase));
+        var options = CliUpdateOptions.Parse(args, out var parseError);
+        if (!string.IsNullOrWhiteSpace(parseError))
+        {
+            return UpdateCommandResultEmitter.Emit(
+                options,
+                new UpdateCommandResult("invalid-arguments", 2, parseError));
+        }
 
-        Console.WriteLine($"{AppInfo.ProductName} 当前版本 v{AppInfo.Version}");
-        Console.WriteLine($"更新源：https://github.com/{UpdateChecker.Repository}/releases");
-        Console.WriteLine("正在检查更新…");
+        if (!options.Json)
+        {
+            Console.WriteLine($"{AppInfo.ProductName} 当前版本 v{AppInfo.Version}");
+            Console.WriteLine($"正在从 GitHub 检查更新…");
+        }
 
         var result = await UpdateChecker.CheckAsync(cancellationToken).ConfigureAwait(false);
-        Console.WriteLine($"  {result.Message}");
+        if (!options.Json && result.Status != UpdateCheckStatus.Failed)
+        {
+            Console.WriteLine($"  {result.Message}");
+        }
 
         if (result.Release is null)
         {
-            return result.Status == UpdateCheckStatus.Failed ? 1 : 0;
+            var exitCode = result.Status == UpdateCheckStatus.Failed ? 1 : 0;
+            return UpdateCommandResultEmitter.Emit(
+                options,
+                new UpdateCommandResult(
+                    result.Status == UpdateCheckStatus.Failed ? "failed" : "up-to-date",
+                    exitCode,
+                    result.Message));
         }
 
         var release = result.Release;
-        Console.WriteLine($"  最新版本：v{release.Version}（{release.TagName}，发布于 {release.Assets.Count} 个文件）");
-        foreach (var asset in release.Assets)
+        if (!options.Json)
         {
-            Console.WriteLine($"    · {asset.Name}  {asset.SizeText}{(asset.Sha256 is null ? string.Empty : "  已提供 SHA-256")}");
+            Console.WriteLine($"  最新版本：v{release.Version}（{release.TagName}，发布于 {release.Assets.Count} 个文件）");
+            foreach (var asset in release.Assets)
+            {
+                Console.WriteLine($"    · {asset.Name}  {asset.SizeText}{(asset.Sha256 is null ? string.Empty : "  已提供 SHA-256")}");
+            }
         }
 
         if (result.Status == UpdateCheckStatus.UpToDate)
         {
-            return 0;
+            return UpdateCommandResultEmitter.Emit(
+                options,
+                new UpdateCommandResult("up-to-date", 0, result.Message, release));
         }
 
-        Console.WriteLine();
-        Console.WriteLine("更新说明：");
-        foreach (var line in release.Notes.Split('\n').Where(l => l.Trim().Length > 0).Take(15))
+        if (!options.Json)
         {
-            Console.WriteLine($"  {line.TrimEnd()}");
+            Console.WriteLine();
+            Console.WriteLine("更新说明：");
+            foreach (var line in release.Notes.Split('\n').Where(line => line.Trim().Length > 0).Take(15))
+            {
+                Console.WriteLine($"  {line.TrimEnd()}");
+            }
+
+            Console.WriteLine();
         }
 
-        Console.WriteLine();
-        if (!stage)
+        if (!options.Stage)
         {
-            Console.WriteLine("提示：加 --stage 参数可以下载并解压到临时目录（用于验证更新流程，不会替换当前程序）。");
-            Console.WriteLine("     图形界面里点「设置 → 检查更新 → 立即更新并重启」即可完成自动更新。");
-            return 0;
+            if (!options.Json)
+            {
+                Console.WriteLine("提示：加 --stage 参数可以下载并解压到临时目录（用于验证更新流程，不会替换当前程序）。");
+                Console.WriteLine("     图形界面里点「设置 → 检查更新 → 立即更新并重启」即可完成自动更新。");
+            }
+
+            return UpdateCommandResultEmitter.Emit(
+                options,
+                new UpdateCommandResult("update-available", 0, result.Message, release));
         }
 
         var lastPercent = -1.0;
-        var progress = new Progress<UpdateDownloadProgress>(update =>
-        {
-            if (update.Percent is null)
+        IProgress<UpdateDownloadProgress>? progress = options.Json
+            ? null
+            : new Progress<UpdateDownloadProgress>(update =>
             {
-                Console.WriteLine($"  {update.Stage}…");
-                return;
-            }
+                if (update.Percent is null)
+                {
+                    Console.WriteLine($"  {UpdateProgressFormatter.Format(update)}");
+                    return;
+                }
 
-            if (update.Percent.Value - lastPercent < 10 && update.Percent.Value < 100)
-            {
-                return;
-            }
+                if (update.Percent.Value - lastPercent < 10 && update.Percent.Value < 100)
+                {
+                    return;
+                }
 
-            lastPercent = update.Percent.Value;
-            Console.WriteLine($"  {update.Stage}… {update.Percent:F0}%（{update.BytesReceived / 1024d / 1024:F1} MB）");
-        });
+                lastPercent = update.Percent.Value;
+                Console.WriteLine($"  {UpdateProgressFormatter.Format(update)}");
+            });
+        var attempts = new List<UpdateDownloadAttempt>();
 
         try
         {
-            var staged = await UpdateDownloader
-                .DownloadAndStageAsync(
-                    release,
-                    UpdateChecker.IsSelfContainedInstall,
-                    progress,
-                    cancellationToken)
-                .ConfigureAwait(false);
+            var staged = await GitHubUpdateDownloader.DownloadAndStageAsync(
+                release,
+                UpdateChecker.IsSelfContainedInstall,
+                progress,
+                cancellationToken,
+                attempts.Add).ConfigureAwait(false);
 
-            Console.WriteLine();
-            Console.WriteLine($"下载并校验完成：{staged.Asset.Name}");
-            Console.WriteLine($"解压位置：{staged.AppDirectory}");
-            Console.WriteLine("（--stage 只是准备更新，不会替换当前程序；真正替换由界面里的「立即更新」完成）");
-            return 0;
+            var message = $"下载和 SHA-256 完整性校验完成：{staged.Asset.Name}";
+            if (!options.Json)
+            {
+                Console.WriteLine();
+                Console.WriteLine(message);
+                Console.WriteLine($"解压位置：{staged.AppDirectory}");
+                Console.WriteLine("（--stage 只是准备更新，不会替换当前程序；真正替换由界面里的「立即更新」完成）");
+            }
+
+            return UpdateCommandResultEmitter.Emit(
+                options,
+                new UpdateCommandResult(
+                    "staged",
+                    0,
+                    message,
+                    release,
+                    attempts,
+                    staged.AppDirectory));
         }
         catch (OperationCanceledException)
         {
@@ -212,8 +281,35 @@ internal static class CliHost
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"更新包准备失败：{ex.Message}");
-            return 1;
+            var message = UpdateDeliveryMessages.FormatDownloadFailure(
+                ex,
+                UpdateChecker.ReleasesPageUrl,
+                options.Json ? UpdateMessageSurface.Gui : UpdateMessageSurface.Cli);
+            var failureAttempts = ex is UpdateDownloadException downloadException
+                ? downloadException.Attempts
+                : attempts;
+            return UpdateCommandResultEmitter.Emit(
+                options,
+                new UpdateCommandResult(
+                    "download-failed",
+                    1,
+                    message,
+                    release,
+                    failureAttempts.ToArray()));
+        }
+    }
+
+    private static CliUpdateOptions ParseUpdateOptionsForFailure(string[] args)
+    {
+        try
+        {
+            return CliUpdateOptions.Parse(args, out _);
+        }
+        catch
+        {
+            return new CliUpdateOptions(
+                args.Any(argument => argument.Equals("--stage", StringComparison.OrdinalIgnoreCase)),
+                args.Any(argument => argument.Equals("--json", StringComparison.OrdinalIgnoreCase)));
         }
     }
 

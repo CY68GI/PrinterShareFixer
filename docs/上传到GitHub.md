@@ -65,7 +65,7 @@ cd github-repo
 
 git remote add origin https://github.com/你的用户名/PrinterShareFixer.git
 git push -u origin main
-git push origin --tags          # 把 v1.0.0 ~ v1.2.0 一起推上去
+git push origin --tags          # 把已有历史标签一起推上去
 ```
 
 第一次推送会弹出认证窗口（Git Credential Manager），选 **Sign in with your browser**
@@ -81,34 +81,33 @@ git push origin --tags          # 把 v1.0.0 ~ v1.2.0 一起推上去
 GitHub → Settings → SSH and GPG keys，远程地址改成
 `git@github.com:你的用户名/PrinterShareFixer.git`。
 
-## 5. 发布版本（上传两种压缩包）
+## 5. 发布版本（上传不带运行时的统一包）
 
 发布包不在仓库里（`release/` 被忽略），要作为 Release 附件上传：
 
 ```powershell
-# 在项目根目录打包（会生成自带运行时和不带运行时两种）
-powershell -ExecutionPolicy Bypass -File .\package.ps1
+# 在项目根目录打包（默认只生成不带 .NET 运行时的精简版）
+pwsh -NoProfile -File .\package.ps1 -Variant FrameworkDependent
 ```
 
 得到：
 
-- `release\PrinterShareFixer-1.2.0-win-x64.zip`（自带 .NET 运行时，约 127 MB）
-- `release\PrinterShareFixer-1.2.0-win-x64-requires-dotnet.zip`（需装 .NET 10 运行时，约 59 MB）
+- `release\PrinterShareFixer-1.7.0-win-x64-requires-dotnet.zip`（需装 .NET 10 运行时，约 54 MB）
 
 在 GitHub 上：
 
 1. 仓库右侧 **Releases → Draft a new release**。
-2. **Choose a tag** 选 `v1.2.0`。
-3. 标题填 `v1.2.0`，描述可从 `CHANGELOG.md` 里对应版本的内容复制。
-4. 把两个 zip 拖到 **Attach binaries** 区域。
+2. **Choose a tag** 选与 `PrinterShareFixer.csproj` 的 `<Version>` 一致的标签（例如 `v1.7.0`）。
+3. 标题和描述可从 `CHANGELOG.md` 对应版本复制。
+4. 推荐直接推送标签，让 GitHub Actions 自动生成 ZIP、`SHA256SUMS.txt` 并发布；手工上传时只附加这一个 ZIP 和校验文件。
 5. **Publish release**。
 
 ## 6. 自动化构建（可选，已配好）
 
 `.github/workflows/build.yml` 会在推送到 `main` 或提交 Pull Request 时自动：
-编译 → 自检内嵌 PowerShell 脚本 → 产出两种发布包。
+编译 → 自检内嵌 PowerShell 脚本 → 运行非 GUI 测试 → 产出不带运行时的统一 ZIP。
 在仓库 **Actions** 页面能看到结果，每次运行的 **Artifacts** 里可下载
-`PrinterShareFixer-build`（保留 7 天）。
+`PrinterShareFixer-release`（保留 7 天）；推送 `v*` 标签时会进入发布 job，只上传统一 ZIP 和 `SHA256SUMS.txt`。
 
 > 若首次运行报 .NET SDK 版本问题，把 `build.yml` 里的 `dotnet-version: '10.0.x'`
 > 改成当时最新版即可。
@@ -118,23 +117,23 @@ powershell -ExecutionPolicy Bypass -File .\package.ps1
 ```powershell
 cd <项目根目录>
 
-# 1) 改代码、改 src/*/*.csproj 里的 <Version>，并在 AppInfo.cs 补一条更新说明
+# 1) 改代码、改 src/PrinterShareFixer/PrinterShareFixer.csproj 里的 <Version>，并在 AppInfo.cs 补一条更新说明
 # 2) 同步更新日志
-powershell -ExecutionPolicy Bypass -File .\tools\update-changelog.ps1
+pwsh -NoProfile -File .\tools\update-changelog.ps1
 
 # 3) 开发仓库提交 + 打标签
 git add -A
-git commit -m "v1.2.1：..."
-git tag -a v1.2.1 -m "v1.2.1"
+git commit -m "v1.7.1：..."
+git tag -a v1.7.1 -m "v1.7.1"
 
 # 4) 同步到发布目录（会带上新标签），然后推送
 powershell -ExecutionPolicy Bypass -File .\tools\export-github-repo.ps1 -Update
 cd github-repo
 git push --follow-tags
 
-# 5) 回根目录打包并上传新的 Release 附件
+# 5) 回根目录打包；推送标签后由 GitHub Actions 自动发布 Release
 cd ..
-powershell -ExecutionPolicy Bypass -File .\package.ps1
+pwsh -NoProfile -File .\package.ps1 -Variant FrameworkDependent
 ```
 
 ## 8. 常见问题

@@ -8,6 +8,13 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: windows-latest
@@ -21,6 +28,15 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Validate tag version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = (Select-Xml -Path ./src/PrinterShareFixer/PrinterShareFixer.csproj -XPath '/Project/PropertyGroup/Version').Node.InnerText.Trim()
+          if ($env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Release tag '$env:GITHUB_REF_NAME' does not match product version 'v$version'."
+          }
+
       - name: Check embedded PowerShell scripts
         shell: pwsh
         run: ./tools/check-scripts.ps1
@@ -28,6 +44,13 @@ jobs:
       - name: Check project architecture
         shell: pwsh
         run: ./tools/check-architecture.ps1
+
+      - name: Check release scripts
+        shell: pwsh
+        run: |
+          ./tools/check-release-workflow.ps1
+          ./tools/test-release-checksums.ps1
+          ./tools/test-release-artifacts.ps1
 
       - name: Restore
         run: dotnet restore PrinterShareFixer.sln
@@ -52,9 +75,95 @@ jobs:
           ./tools/check-gui-package.ps1 -SelfTest
           ./tools/check-gui-package.ps1
 
-      - name: Upload artifacts
+      - name: Create release checksums
+        shell: pwsh
+        run: ./tools/create-release-checksums.ps1
+
+      - name: Verify release candidate
+        shell: pwsh
+        run: |
+          $version = (Select-Xml -Path ./src/PrinterShareFixer/PrinterShareFixer.csproj -XPath '/Project/PropertyGroup/Version').Node.InnerText.Trim()
+          ./tools/check-release-artifacts.ps1 -Version $version
+
+      - name: Upload release candidate
         uses: actions/upload-artifact@v4
         with:
-          name: PrinterShareFixer-build
-          path: release/*.zip
+          name: PrinterShareFixer-release
+          path: |
+            release/*.zip
+            release/SHA256SUMS.txt
+          if-no-files-found: error
           retention-days: 7
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download release candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: PrinterShareFixer-release
+          path: release
+
+      - name: Verify release candidate
+        shell: pwsh
+        run: |
+          $version = (Select-Xml -Path ./src/PrinterShareFixer/PrinterShareFixer.csproj -XPath '/Project/PropertyGroup/Version').Node.InnerText.Trim()
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -ne "v$version") {
+            throw "Release tag '$tag' does not match product version 'v$version'."
+          }
+          ./tools/check-release-artifacts.ps1 -Version $version
+
+      - name: Publish GitHub Release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          $assets = @(Get-ChildItem -LiteralPath 'release' -File)
+          if ($assets.Count -eq 0) { throw 'No release assets were produced.' }
+          $assetNames = @($assets | ForEach-Object { $_.Name })
+          $assetPaths = @($assets | ForEach-Object { $_.FullName })
+
+          $releaseJson = & gh release view $tag --repo $env:GITHUB_REPOSITORY --json assets,isDraft,isPrerelease 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --generate-notes --title $tag $assetPaths
+            if ($LASTEXITCODE -ne 0) { throw 'gh release create failed.' }
+          } else {
+            $release = (($releaseJson -join "`n") | ConvertFrom-Json)
+            foreach ($remoteAsset in @($release.assets)) {
+              if ($remoteAsset.name -notin $assetNames) {
+                gh release delete-asset $tag $remoteAsset.name --repo $env:GITHUB_REPOSITORY --yes
+                if ($LASTEXITCODE -ne 0) { throw "Could not remove stale release asset '$($remoteAsset.name)'." }
+              }
+            }
+
+            gh release upload $tag $assetPaths --repo $env:GITHUB_REPOSITORY --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed.' }
+
+            if ($release.isDraft -eq $true -or $release.isPrerelease -eq $true) {
+              gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --prerelease=false
+              if ($LASTEXITCODE -ne 0) { throw 'Could not publish the GitHub Release as a full release.' }
+            }
+          }
+
+      - name: Verify published GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-Xml -Path ./src/PrinterShareFixer/PrinterShareFixer.csproj -XPath '/Project/PropertyGroup/Version').Node.InnerText.Trim()
+          ./tools/verify-github-release.ps1 `
+            -Tag $env:GITHUB_REF_NAME `
+            -Version $version `
+            -ReleaseDirectory ./release `
+            -Repository $env:GITHUB_REPOSITORY

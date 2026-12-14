@@ -197,7 +197,7 @@ New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
 # remove stale artifacts from earlier runs (archives and the guide copies that
 # older versions of this script left in the release root, plus the publish
 # folders of a previous variant)
-foreach ($pattern in @('*.zip', '*.txt', '*.bat', '*.url')) {
+foreach ($pattern in @('*.zip', '*.txt', '*.json', '*.sig', '*.bat', '*.url')) {
     Get-ChildItem -LiteralPath $releaseRoot -Filter $pattern -File -ErrorAction SilentlyContinue |
         ForEach-Object { Remove-Safely $_.FullName }
 }

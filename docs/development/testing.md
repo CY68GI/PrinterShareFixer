@@ -20,7 +20,7 @@ dotnet build PrinterShareFixer.sln -c Release --no-restore
 dotnet test PrinterShareFixer.sln -c Release --no-restore
 ```
 
-The test project is not part of the shipped product. It covers command classification, exit codes, cancellation, elevation decisions, update asset selection, and process-level CLI/GUI smoke tests.
+The test project is not part of the shipped product. It covers command classification, exit codes, cancellation, elevation decisions, GitHub-only update asset selection, mandatory SHA-256, certificate-free unsigned packages, download/ZIP limits, trusted redirects, source-tree cleanup, and process-level CLI/GUI smoke tests.
 
 On a non-interactive CI agent that cannot create a desktop window, run the non-GUI tests with:
 
@@ -66,6 +66,47 @@ pwsh -NoProfile -File tools/check-package.ps1 -SelfTest
 
 The package check rejects a missing or duplicated primary executable, a legacy `psfix.exe`, a missing `psfix.cmd`, and a framework-dependent package without runtime guidance.
 
+## Update Delivery Tests
+
+The update tests use in-memory HTTP handlers and loopback fixtures, so they do not depend on GitHub availability:
+
+```powershell
+dotnet test tests\PrinterShareFixer.Tests\PrinterShareFixer.Tests.csproj --filter "FullyQualifiedName~Update"
+```
+
+The deterministic end-to-end update suite uses real loopback `TcpListener` HTTP fixtures and is tagged `UpdateIntegration`:
+
+```powershell
+dotnet test tests\PrinterShareFixer.Tests\PrinterShareFixer.Tests.csproj --filter "Category=UpdateIntegration"
+```
+
+This suite covers the canonical GitHub metadata/digest path, transport failures, integrity rejection and replacement safety. It opens only dynamic `127.0.0.1` ports and can run fully offline. `GitHubLoopbackHandler` maps the canonical GitHub asset URL to a local server; it does not model a product-operated mirror or proxy.
+
+Coverage includes:
+
+- release metadata belonging to the expected repository and tag;
+- a single canonical GitHub asset URL, with no probe or download when legacy mirror variables are present;
+- HTTP/network/timeout failure and the canonical manual-download fallback;
+- missing/malformed/truncated/mismatched SHA-256 and cleanup of rejected artifacts;
+- unsigned executable acceptance when the ZIP matches the GitHub metadata digest;
+- oversized HTTP responses, excessive extracted size/file counts, duplicate paths, and ZIP traversal;
+- staged products entering the unchanged `UpdateApplier` staging/backup/rollback path;
+- restart-failure exit behavior and installed-but-not-relaunched partial success;
+- `update --json`, help, and argument-error exit codes.
+
+Update fixtures are intentionally unsigned. Acceptance depends on GitHub release metadata, the required GitHub digest for the ZIP, and a matching locally computed SHA-256, not Authenticode or a separate manifest signature.
+
+## Release Pipeline Checks
+
+Run the deterministic release-script tests before tagging:
+
+```powershell
+pwsh -NoProfile -File tools/test-release-checksums.ps1
+pwsh -NoProfile -File tools/test-release-artifacts.ps1
+```
+
+The checksum test rejects empty, missing, duplicate, unknown, malformed and mismatched entries. The artifact test builds a synthetic unified ZIP, verifies generator/checker agreement, and rejects unrelated signing metadata or a checksum mismatch. See `docs/development/releasing.md` for the tag workflow and public-release verification.
+
 ```powershell
 pwsh -NoProfile -File tools/check-gui-package.ps1
 pwsh -NoProfile -File tools/check-gui-package.ps1 -SelfTest
@@ -84,5 +125,8 @@ Run these checks on two computers on the same trusted private LAN:
 5. Run `win10-consumer` and `win11-consumer` from the client computer with the provider hostname/IP and verify connectivity and error-code reporting.
 6. Generate a diagnostic report from both roles and confirm the file contains the expected sections and no unexpected credential material.
 7. Test the common failures `0x0000011b`, `0x00000709`, `0x00000040`, and `0x00000740` with the documented provider/consumer setup.
+8. Block GitHub, then verify the GUI and `update --stage --json` retain the normal application state and show the canonical manual download URL.
+9. In the loopback fixture, replace the ZIP bytes without updating GitHub metadata and verify SHA-256 rejection deletes the staged file and does not start `UpdateApplier`.
+10. Stage an unsigned executable whose ZIP matches the trusted GitHub metadata and verify the update is accepted without certificate installation.
 
 Record the Windows build, printer model, network type, provider name/IP, selected profile, exit code, and report path for each run.

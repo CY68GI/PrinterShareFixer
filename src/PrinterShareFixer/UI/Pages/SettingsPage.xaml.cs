@@ -57,6 +57,7 @@ public sealed partial class SettingsPage : Page
         {
             UpdateStatusText.Text = $"已知有新版本 v{_state.NewerVersion}，点击「检查更新」查看详情并更新。";
         }
+
     }
 
     private void BuildChangelog()
@@ -143,9 +144,7 @@ public sealed partial class SettingsPage : Page
 
             var report = new Progress<UpdateDownloadProgress>(update =>
             {
-                UpdateStatusText.Text = update.Percent is null
-                    ? $"{update.Stage}…"
-                    : $"{update.Stage}… {update.Percent:F0}%（{update.BytesReceived / 1024d / 1024:F1} MB）";
+                UpdateStatusText.Text = UpdateProgressFormatter.Format(update);
 
                 if (update.Percent is not null)
                 {
@@ -153,13 +152,22 @@ public sealed partial class SettingsPage : Page
                 }
             });
 
-            var staged = await UpdateDownloader.DownloadAndStageAsync(
+            var attempts = new List<UpdateDownloadAttempt>();
+            var staged = await GitHubUpdateDownloader.DownloadAndStageAsync(
                 release,
                 UpdateChecker.IsSelfContainedInstall,
-                report);
+                report,
+                CancellationToken.None,
+                attempts.Add);
 
-            _state.Log.Write($"更新包已就绪：{staged.AppDirectory}（来自 {staged.Asset.Name}）");
-            UpdateStatusText.Text = $"更新包已下载并校验通过，程序即将重启完成更新到 v{staged.Version}…";
+            foreach (var attempt in attempts)
+            {
+                _state.Log.Write(
+                    $"GitHub 下载尝试 {attempt.AttemptNumber}：{attempt.State} {attempt.FailureCategory} {attempt.SanitizedUrl}");
+            }
+
+            _state.Log.Write($"更新包已就绪并完成 SHA-256 完整性校验：{staged.AppDirectory}（{staged.Asset.Name}）");
+            UpdateStatusText.Text = $"更新包已从 GitHub 下载并完成完整性校验，程序即将重启完成更新到 v{staged.Version}…";
             UpdateProgress.Value = 100;
 
             UpdateApplier.StartUpdater(
@@ -172,11 +180,15 @@ public sealed partial class SettingsPage : Page
         }
         catch (Exception ex)
         {
-            _state.Log.Write($"自动更新失败：{ex}");
+            var message = UpdateDeliveryMessages.FormatDownloadFailure(
+                ex,
+                UpdateChecker.ReleasesPageUrl,
+                UpdateMessageSurface.Gui);
+            _state.Log.Write($"自动更新失败：{message}");
             UpdateProgress.Visibility = Visibility.Collapsed;
             ApplyUpdateButton.IsEnabled = true;
             CheckUpdateButton.IsEnabled = true;
-            UpdateStatusText.Text = $"更新失败：{ex.Message}。可以点「打开下载页」手动下载。";
+            UpdateStatusText.Text = message;
         }
     }
 
