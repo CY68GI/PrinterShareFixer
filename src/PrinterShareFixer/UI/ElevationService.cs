@@ -11,10 +11,13 @@ internal static class ElevationService
     public static bool TryRestartElevated(out string error) =>
         TryRestartElevated(startInfo => Process.Start(startInfo), out error);
 
-    internal static bool TryRestartElevated(Func<ProcessStartInfo, Process?> startProcess, out string error)
+    internal static bool TryRestartElevated(
+        Func<ProcessStartInfo, Process?> startProcess,
+        out string error,
+        bool? isElevated = null)
     {
         error = string.Empty;
-        if (AppState.Current.IsElevated)
+        if (isElevated ?? AppState.Current.IsElevated)
         {
             error = "当前程序已经以管理员身份运行。";
             return false;

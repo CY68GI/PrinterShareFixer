@@ -98,7 +98,7 @@ The final `release/` directory was then rebuilt with the framework-dependent pac
 Final framework-dependent archive SHA-256:
 
 ```text
-5B184E03CF889F3AA2B32109F2752E2659815F861A8E00C16FD66A0A840708B8
+C32FC5CA68B63004D1355F660C29EBD0B044D8265660C669A0EDE9D81A1A05D0
 ```
 
 ## Automatic Update From Previous Layout

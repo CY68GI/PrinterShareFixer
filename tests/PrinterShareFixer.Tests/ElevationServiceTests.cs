@@ -19,7 +19,8 @@ public sealed class ElevationServiceTests
                 captured = info;
                 return current;
             },
-            out var error);
+            out var error,
+            isElevated: false);
 
         Assert.True(started);
         Assert.Equal(string.Empty, error);
@@ -33,7 +34,8 @@ public sealed class ElevationServiceTests
     {
         var started = ElevationService.TryRestartElevated(
             _ => throw new Win32Exception(1223),
-            out var error);
+            out var error,
+            isElevated: false);
 
         Assert.False(started);
         Assert.Contains("已取消管理员授权", error);
