@@ -66,6 +66,28 @@ internal static class UpdateDeliveryTestKit
             },
         });
 
+    public static string CreateGiteeMetadata(
+        TestPackage package,
+        string? downloadUrl = null,
+        string tag = "v1.7.0") => JsonSerializer.Serialize(new Dictionary<string, object?>
+    {
+        ["id"] = 12345,
+        ["tag_name"] = tag,
+        ["name"] = $"Fixture {tag}",
+        ["body"] = "Gitee transport fixture",
+        ["prerelease"] = false,
+        ["assets"] = new[]
+        {
+            new Dictionary<string, object?>
+            {
+                ["name"] = package.Name,
+                ["browser_download_url"] = downloadUrl
+                    ?? $"https://gitee.com/CY68EWZRY/PrinterShareFixer/attach_files/12345/download/{package.Name}",
+                ["size"] = package.Size,
+            },
+        },
+    });
+
     private static void AddEntry(ZipArchive archive, string name, string content)
     {
         var entry = archive.CreateEntry(name, CompressionLevel.SmallestSize);

@@ -57,4 +57,46 @@ public sealed class UpdateDeliveryMessagesTests
         Assert.Contains("125 ms", message, StringComparison.Ordinal);
         Assert.Contains("/releases/download/v1.7.0/package.zip", message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void FormatDownloadFailure_ShowsBothManualReleasePagesAndProviderAttempts()
+    {
+        var giteeUrl = UpdateChecker.GiteeReleasesPageUrl;
+        var exception = new UpdateDownloadException(
+            "all failed",
+            [
+                new UpdateDownloadAttempt(
+                    1,
+                    "https://gitee.com/CY68EWZRY/PrinterShareFixer/attach_files/42/download/package.zip",
+                    UpdateDownloadAttemptState.HttpError,
+                    503,
+                    0,
+                    TimeSpan.FromMilliseconds(80),
+                    "Http",
+                    "server error")
+                {
+                    Provider = UpdateTransportProvider.Gitee,
+                },
+                new UpdateDownloadAttempt(
+                    2,
+                    "https://github.com/CY68GI/PrinterShareFixer/releases/download/v1.7.0/package.zip",
+                    UpdateDownloadAttemptState.HttpError,
+                    503,
+                    0,
+                    TimeSpan.FromMilliseconds(90),
+                    "Http",
+                    "server error"),
+            ]);
+
+        var message = UpdateDeliveryMessages.FormatDownloadFailure(
+            exception,
+            ReleasesUrl,
+            giteeUrl,
+            UpdateMessageSurface.Cli);
+
+        Assert.Contains(ReleasesUrl, message, StringComparison.Ordinal);
+        Assert.Contains(giteeUrl, message, StringComparison.Ordinal);
+        Assert.Contains("1. Gitee", message, StringComparison.Ordinal);
+        Assert.Contains("2. GitHub", message, StringComparison.Ordinal);
+    }
 }

@@ -37,12 +37,16 @@ internal sealed record CliUpdateOptions(
 
 internal sealed record UpdateAttemptJson(
     int AttemptNumber,
+    string Provider,
     string Url,
     string State,
     string FailureCategory,
     int? StatusCode,
     long BytesReceived,
-    double ElapsedMilliseconds);
+    double ElapsedMilliseconds,
+    double? ProbeLatencyMilliseconds,
+    string? SelectionReason,
+    string? IntegrityResult);
 
 internal sealed record UpdateCommandJsonResult(
     string Command,
@@ -88,12 +92,18 @@ internal static class UpdateCommandJson
             stagedDirectory,
             (attempts ?? []).Select(attempt => new UpdateAttemptJson(
                 attempt.AttemptNumber,
+                attempt.Provider.ToString(),
                 UpdateUrlSanitizer.SanitizeForDisplay(attempt.SanitizedUrl),
                 attempt.State.ToString(),
                 attempt.FailureCategory,
                 attempt.StatusCode,
                 attempt.BytesReceived,
-                Math.Round(attempt.Elapsed.TotalMilliseconds, 1))).ToArray());
+                Math.Round(attempt.Elapsed.TotalMilliseconds, 1),
+                attempt.ProbeLatency is null
+                    ? null
+                    : Math.Round(attempt.ProbeLatency.Value.TotalMilliseconds, 1),
+                attempt.SelectionReason,
+                attempt.IntegrityResult)).ToArray());
         return JsonSerializer.Serialize(result, SerializerOptions);
     }
 }

@@ -17,6 +17,14 @@ public static class AppInfo
     /// <summary>发布说明，最新的排在前面。</summary>
     public static IReadOnlyList<ReleaseNote> ReleaseNotes { get; } =
     [
+        new("1.8.0", "2026-12-14",
+        [
+            "自动更新新增 Gitee Release 传输通道：GitHub 继续提供版本号、文件名和可信 SHA-256，Gitee 只提供同一 ZIP 的国内下载地址。",
+            "更新下载前会同时探测 GitHub 与 Gitee 下载端点，根据实际连通性和延迟选择更快通道；不使用 IP 归属地、系统区域或语言判断国内外。",
+            "如果首选通道失败或 Gitee 文件哈希不匹配，程序最多回退到另一个匹配通道一次，任何通道下载的内容都必须通过 GitHub SHA-256 校验。",
+            "Gitee Release 按精确 tag 和文件名定位，Gitee 自身的版本号、大小和摘要不会被当作更新信任根。",
+            "GitHub 元数据不可用时仍提供 GitHub 和 Gitee Release 手动下载地址；SMB 签名诊断与打印机共享修复行为保持不变。",
+        ]),
         new("1.7.0", "2026-12-12",
         [
             "自动更新简化为只使用本仓库的 GitHub Releases：版本检查、资产选择和下载都走同一条 GitHub 路径，不再探测或回退到镜像和公共代理。",

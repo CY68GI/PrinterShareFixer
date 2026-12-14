@@ -153,7 +153,7 @@ public sealed partial class SettingsPage : Page
             });
 
             var attempts = new List<UpdateDownloadAttempt>();
-            var staged = await GitHubUpdateDownloader.DownloadAndStageAsync(
+            var staged = await UpdateDownloader.DownloadAndStageAsync(
                 release,
                 UpdateChecker.IsSelfContainedInstall,
                 report,
@@ -162,12 +162,18 @@ public sealed partial class SettingsPage : Page
 
             foreach (var attempt in attempts)
             {
+                var probe = attempt.ProbeLatency is null
+                    ? string.Empty
+                    : $"，探测 {attempt.ProbeLatency.Value.TotalMilliseconds:F0} ms";
+                var selection = string.IsNullOrWhiteSpace(attempt.SelectionReason)
+                    ? string.Empty
+                    : $"，选择原因：{attempt.SelectionReason}";
                 _state.Log.Write(
-                    $"GitHub 下载尝试 {attempt.AttemptNumber}：{attempt.State} {attempt.FailureCategory} {attempt.SanitizedUrl}");
+                    $"{attempt.Provider} 下载尝试 {attempt.AttemptNumber}：{attempt.State} {attempt.FailureCategory}{probe}{selection} {attempt.SanitizedUrl}");
             }
 
             _state.Log.Write($"更新包已就绪并完成 SHA-256 完整性校验：{staged.AppDirectory}（{staged.Asset.Name}）");
-            UpdateStatusText.Text = $"更新包已从 GitHub 下载并完成完整性校验，程序即将重启完成更新到 v{staged.Version}…";
+            UpdateStatusText.Text = $"更新包已从 {staged.TransportProvider} 下载并完成完整性校验，程序即将重启完成更新到 v{staged.Version}…";
             UpdateProgress.Value = 100;
 
             UpdateApplier.StartUpdater(
@@ -183,6 +189,7 @@ public sealed partial class SettingsPage : Page
             var message = UpdateDeliveryMessages.FormatDownloadFailure(
                 ex,
                 UpdateChecker.ReleasesPageUrl,
+                UpdateChecker.GiteeReleasesPageUrl,
                 UpdateMessageSurface.Gui);
             _state.Log.Write($"自动更新失败：{message}");
             UpdateProgress.Visibility = Visibility.Collapsed;
@@ -194,6 +201,9 @@ public sealed partial class SettingsPage : Page
 
     private void OnOpenDownloadPageClick(object sender, RoutedEventArgs e) =>
         OpenUrl(_availableRelease?.HtmlUrl ?? UpdateChecker.ReleasesPageUrl);
+
+    private void OnOpenGiteeDownloadPageClick(object sender, RoutedEventArgs e) =>
+        OpenUrl(UpdateChecker.GiteeReleasePageUrl(_availableRelease?.TagName));
 
     private void OnOpenLogFolderClick(object sender, RoutedEventArgs e) => OpenFolder(AppPaths.LogDirectory);
 

@@ -2,7 +2,7 @@ using System.Net.Http;
 
 namespace PrinterShareFixer.Tests.TestSupport;
 
-/// <summary>Maps canonical GitHub update URLs onto the loopback HTTP fixture.</summary>
+/// <summary>Maps canonical GitHub and Gitee update URLs onto the loopback HTTP fixture.</summary>
 internal sealed class GitHubLoopbackHandler(LoopbackHttpServer server) : DelegatingHandler(new HttpClientHandler())
 {
     protected override async Task<HttpResponseMessage> SendAsync(
@@ -10,12 +10,29 @@ internal sealed class GitHubLoopbackHandler(LoopbackHttpServer server) : Delegat
         CancellationToken cancellationToken)
     {
         var uri = request.RequestUri;
-        if (uri is null || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+        if (uri is null)
         {
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
 
-        var path = $"/github/{Path.GetFileName(uri.AbsolutePath)}";
+        string path;
+        if (string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            path = $"/github/{Path.GetFileName(uri.AbsolutePath)}";
+        }
+        else if (string.Equals(uri.Host, "gitee.com", StringComparison.OrdinalIgnoreCase)
+                 && uri.AbsolutePath.StartsWith("/api/v5/repos/", StringComparison.Ordinal))
+        {
+            path = $"/gitee/api/releases/tags/{Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath))}";
+        }
+        else if (string.Equals(uri.Host, "gitee.com", StringComparison.OrdinalIgnoreCase))
+        {
+            path = $"/gitee/{Path.GetFileName(uri.AbsolutePath)}";
+        }
+        else
+        {
+            return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
 
         using var mappedRequest = new HttpRequestMessage(request.Method, new Uri(server.BaseUri, path.TrimStart('/')))
         {

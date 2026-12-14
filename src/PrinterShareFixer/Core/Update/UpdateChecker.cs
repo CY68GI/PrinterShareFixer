@@ -21,6 +21,8 @@ public static class UpdateChecker
 
     public static string ReleasesPageUrl => $"https://github.com/{Repository}/releases/latest";
 
+    public static string GiteeReleasesPageUrl => GiteeReleaseLocator.ReleasesPageUrl;
+
     public static Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken = default) =>
         CheckAsync(Client, DateTimeOffset.Now, cancellationToken);
 
@@ -65,8 +67,13 @@ public static class UpdateChecker
         }
 
         return UpdateCheckResult.Failed(
-            $"查询更新失败：{failure}。可手动下载：{ReleasesPageUrl}");
+            $"查询更新失败：{failure}。可手动下载：GitHub {ReleasesPageUrl}；Gitee {GiteeReleasesPageUrl}");
     }
+
+    public static string GiteeReleasePageUrl(string? tagName) =>
+        string.IsNullOrWhiteSpace(tagName)
+            ? GiteeReleasesPageUrl
+            : $"{GiteeReleasesPageUrl}/tag/{Uri.EscapeDataString(tagName)}";
 
     private static UpdateCheckResult CreateCheckResult(UpdateRelease release)
     {

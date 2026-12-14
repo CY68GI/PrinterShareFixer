@@ -51,6 +51,7 @@ jobs:
           ./tools/check-release-workflow.ps1
           ./tools/test-release-checksums.ps1
           ./tools/test-release-artifacts.ps1
+          ./tools/test-gitee-release-artifacts.ps1
 
       - name: Restore
         run: dotnet restore PrinterShareFixer.sln
@@ -155,6 +156,35 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw 'Could not publish the GitHub Release as a full release.' }
             }
           }
+
+      - name: Publish Gitee Release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GITEE_ACCESS_TOKEN: ${{ secrets.GITEE_ACCESS_TOKEN }}
+          GITEE_REPOSITORY: CY68EWZRY/PrinterShareFixer
+        run: |
+          $version = (Select-Xml -Path ./src/PrinterShareFixer/PrinterShareFixer.csproj -XPath '/Project/PropertyGroup/Version').Node.InnerText.Trim()
+          ./tools/publish-gitee-release.ps1 `
+            -Tag $env:GITHUB_REF_NAME `
+            -Version $version `
+            -ReleaseDirectory ./release `
+            -Repository $env:GITEE_REPOSITORY `
+            -Token $env:GITEE_ACCESS_TOKEN `
+            -TargetCommitish $env:GITHUB_SHA
+
+      - name: Verify published Gitee Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GITEE_REPOSITORY: CY68EWZRY/PrinterShareFixer
+        run: |
+          $version = (Select-Xml -Path ./src/PrinterShareFixer/PrinterShareFixer.csproj -XPath '/Project/PropertyGroup/Version').Node.InnerText.Trim()
+          ./tools/verify-gitee-release.ps1 `
+            -Tag $env:GITHUB_REF_NAME `
+            -Version $version `
+            -ReleaseDirectory ./release `
+            -Repository $env:GITEE_REPOSITORY
 
       - name: Verify published GitHub Release
         shell: pwsh

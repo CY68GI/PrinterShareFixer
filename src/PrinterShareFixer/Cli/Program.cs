@@ -43,7 +43,7 @@ internal static class CliHost
         {
             if (command == "update")
             {
-                var message = $"更新执行失败（{ex.GetType().Name}）。可手动下载：{UpdateChecker.ReleasesPageUrl}";
+                var message = $"更新执行失败（{ex.GetType().Name}）。可手动下载：GitHub {UpdateChecker.ReleasesPageUrl}；Gitee {UpdateChecker.GiteeReleasesPageUrl}";
                 return UpdateCommandResultEmitter.Emit(
                     ParseUpdateOptionsForFailure(args),
                     new UpdateCommandResult("unexpected-error", 1, message));
@@ -249,7 +249,7 @@ internal static class CliHost
 
         try
         {
-            var staged = await GitHubUpdateDownloader.DownloadAndStageAsync(
+            var staged = await UpdateDownloader.DownloadAndStageAsync(
                 release,
                 UpdateChecker.IsSelfContainedInstall,
                 progress,
@@ -284,6 +284,7 @@ internal static class CliHost
             var message = UpdateDeliveryMessages.FormatDownloadFailure(
                 ex,
                 UpdateChecker.ReleasesPageUrl,
+                UpdateChecker.GiteeReleasesPageUrl,
                 options.Json ? UpdateMessageSurface.Gui : UpdateMessageSurface.Cli);
             var failureAttempts = ex is UpdateDownloadException downloadException
                 ? downloadException.Attempts

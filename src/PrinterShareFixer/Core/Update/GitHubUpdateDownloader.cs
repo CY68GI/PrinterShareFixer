@@ -8,6 +8,8 @@ namespace PrinterShareFixer.Core.Update;
 public sealed record UpdateDownloadOptions
 {
     public TimeSpan AttemptTimeout { get; init; } = TimeSpan.FromMinutes(10);
+    public TimeSpan ProbeTimeout { get; init; } = UpdateTransportProbe.DefaultTimeout;
+    public TimeSpan GiteeLookupTimeout { get; init; } = TimeSpan.FromSeconds(5);
     public string? StagingRootDirectory { get; init; }
     public long MaximumDownloadBytes { get; init; } = 2L * 1024 * 1024 * 1024;
     public long MaximumExtractedBytes { get; init; } = 2L * 1024 * 1024 * 1024;
@@ -34,6 +36,14 @@ public sealed record UpdateDownloadAttempt(
     string Message)
 {
     public bool Succeeded => State == UpdateDownloadAttemptState.Succeeded;
+
+    public UpdateTransportProvider Provider { get; init; } = UpdateTransportProvider.GitHub;
+
+    public string? SelectionReason { get; init; }
+
+    public TimeSpan? ProbeLatency { get; init; }
+
+    public string? IntegrityResult { get; init; }
 }
 
 public sealed class UpdateDownloadException : Exception
@@ -73,7 +83,7 @@ public sealed class UpdatePackageValidationException(string message, string fail
     public string FailureCategory { get; } = failureCategory;
 }
 
-/// <summary>Downloads the canonical GitHub asset once and stages it after mandatory SHA-256 validation.</summary>
+/// <summary>Downloads one matching transport with a single safe fallback and mandatory SHA-256 validation.</summary>
 public static class GitHubUpdateDownloader
 {
     private static readonly HttpClient Client = CreateClient();
@@ -129,23 +139,47 @@ public static class GitHubUpdateDownloader
                 trustedHashFailure);
         }
 
-        if (!TryGetCanonicalGitHubAssetUri(asset.DownloadUrl, out var packageUri))
+        var selection = await UpdateTransportSelector.SelectAsync(
+            release,
+            asset,
+            client,
+            options.ProbeTimeout,
+            cancellationToken).ConfigureAwait(false);
+        var attempts = new List<UpdateDownloadAttempt>(2);
+        UpdateDownloadAttempt? successfulAttempt = null;
+        UpdateTransport? successfulTransport = null;
+        for (var index = 0; index < Math.Min(2, selection.OrderedTransports.Count); index++)
         {
-            throw new UpdateDownloadException("GitHub Release 资产地址无效。", [], "InvalidUrl");
+            var transport = selection.OrderedTransports[index];
+            var probe = selection.Probes.FirstOrDefault(item => item.Transport.Provider == transport.Provider);
+            var attempt = await DownloadOneAsync(
+                client,
+                transport,
+                index + 1,
+                release.Version,
+                asset,
+                options,
+                selection.Reason,
+                probe?.Latency,
+                progress,
+                cancellationToken).ConfigureAwait(false);
+            attempts.Add(attempt);
+            attemptObserver?.Invoke(attempt);
+            if (attempt.Succeeded)
+            {
+                successfulAttempt = attempt;
+                successfulTransport = transport;
+                break;
+            }
         }
 
-        var attempt = await DownloadOneAsync(
-            client,
-            packageUri,
-            release.Version,
-            asset,
-            options,
-            progress,
-            cancellationToken).ConfigureAwait(false);
-        attemptObserver?.Invoke(attempt);
-        if (!attempt.Succeeded)
+        if (successfulAttempt is null || successfulTransport is null)
         {
-            throw new UpdateDownloadException(attempt.Message, [attempt], attempt.FailureCategory);
+            var last = attempts.LastOrDefault();
+            throw new UpdateDownloadException(
+                last?.Message ?? "没有可用的更新包传输端点。",
+                attempts,
+                last?.FailureCategory ?? "DownloadFailed");
         }
 
         var zipPath = Path.Combine(GetVersionDirectory(release.Version, options), asset.Name);
@@ -166,25 +200,35 @@ public static class GitHubUpdateDownloader
                 // Failed staging cleanup is best effort.
             }
 
-            throw new UpdateDownloadException(exception.Message, [attempt], exception.FailureCategory);
+            throw new UpdateDownloadException(exception.Message, attempts, exception.FailureCategory);
         }
 
         progress?.Report(new UpdateDownloadProgress("完整性校验通过：SHA-256", 0, null)
         {
             IntegrityResult = "SHA-256",
+            Provider = successfulTransport.Provider,
+            SelectionReason = selection.Reason,
+            ProbeLatency = selection.Probes
+                .FirstOrDefault(item => item.Transport.Provider == successfulTransport.Provider)?.Latency,
         });
+        staged = staged with { TransportProvider = successfulTransport.Provider };
         return staged;
     }
 
     internal static async Task<UpdateDownloadAttempt> DownloadOneAsync(
         HttpClient client,
-        Uri packageUri,
+        UpdateTransport transport,
+        int attemptNumber,
         Version version,
         UpdateAsset asset,
         UpdateDownloadOptions options,
+        string selectionReason,
+        TimeSpan? probeLatency,
         IProgress<UpdateDownloadProgress>? progress,
         CancellationToken cancellationToken)
     {
+        var packageUri = transport.Uri;
+        var providerName = transport.DisplayName;
         var safeUrl = UpdateUrlSanitizer.SanitizeForDisplay(packageUri.AbsoluteUri);
         var versionDirectory = GetVersionDirectory(version, options);
         Directory.CreateDirectory(versionDirectory);
@@ -206,18 +250,26 @@ public static class GitHubUpdateDownloader
                     null);
             }
 
-            progress?.Report(new UpdateDownloadProgress("正在连接 GitHub", 0, asset.SizeBytes > 0 ? asset.SizeBytes : null));
-            using var response = await SendPackageRequestAsync(
+            progress?.Report(new UpdateDownloadProgress($"正在连接 {providerName}", 0, asset.SizeBytes > 0 ? asset.SizeBytes : null)
+            {
+                Provider = transport.Provider,
+                SelectionReason = selectionReason,
+                ProbeLatency = probeLatency,
+            });
+            using var response = await UpdateTransportPolicy.SendAsync(
                 client,
-                packageUri,
-                timeout.Token).ConfigureAwait(false);
+                transport,
+                HttpMethod.Get,
+                HttpCompletionOption.ResponseHeadersRead,
+                configureRequest: null,
+                cancellationToken: timeout.Token).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
             {
                 return Failure(
                     UpdateDownloadAttemptState.HttpError,
                     "Http",
-                    $"GitHub 返回 {(int)response.StatusCode}。",
+                    $"{providerName} 返回 {(int)response.StatusCode}。",
                     (int)response.StatusCode);
             }
 
@@ -227,12 +279,17 @@ public static class GitHubUpdateDownloader
                 return Failure(
                     UpdateDownloadAttemptState.IntegrityFailure,
                     UpdateIntegrityFailureCategories.DownloadTooLarge,
-                    "GitHub 声明的下载大小超过允许上限。",
+                    $"{providerName} 声明的下载大小超过允许上限。",
                     (int)response.StatusCode);
             }
 
             var total = response.Content.Headers.ContentLength ?? (asset.SizeBytes > 0 ? asset.SizeBytes : null);
-            var downloadProgress = new UpdateDownloadProgress("正在从 GitHub 下载", 0, total);
+            var downloadProgress = new UpdateDownloadProgress($"正在从 {providerName} 下载", 0, total)
+            {
+                Provider = transport.Provider,
+                SelectionReason = selectionReason,
+                ProbeLatency = probeLatency,
+            };
             progress?.Report(downloadProgress);
             await using (var source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false))
             await using (var target = File.Create(partialPath))
@@ -257,7 +314,12 @@ public static class GitHubUpdateDownloader
                 }
             }
 
-            progress?.Report(new UpdateDownloadProgress("正在校验 GitHub SHA-256", received, received));
+            progress?.Report(new UpdateDownloadProgress("正在校验可信 SHA-256", received, received)
+            {
+                Provider = transport.Provider,
+                SelectionReason = selectionReason,
+                ProbeLatency = probeLatency,
+            });
             var actual = await ComputeSha256Async(partialPath, timeout.Token).ConfigureAwait(false);
             if (!string.Equals(actual, asset.Sha256, StringComparison.OrdinalIgnoreCase))
             {
@@ -272,14 +334,20 @@ public static class GitHubUpdateDownloader
             var finalPath = Path.Combine(versionDirectory, asset.Name);
             File.Move(partialPath, finalPath, overwrite: true);
             return new UpdateDownloadAttempt(
-                1,
+                attemptNumber,
                 safeUrl,
                 UpdateDownloadAttemptState.Succeeded,
                 (int)response.StatusCode,
                 received,
                 stopwatch.Elapsed,
                 "None",
-                "从 GitHub 下载并完成 SHA-256 校验。");
+                $"从 {providerName} 下载并完成 SHA-256 校验。")
+            {
+                Provider = transport.Provider,
+                SelectionReason = selectionReason,
+                ProbeLatency = probeLatency,
+                IntegrityResult = "SHA-256",
+            };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -289,7 +357,7 @@ public static class GitHubUpdateDownloader
         catch (OperationCanceledException)
         {
             TryDelete(partialPath);
-            return Failure(UpdateDownloadAttemptState.Timeout, "Timeout", "GitHub 下载超时。", null);
+            return Failure(UpdateDownloadAttemptState.Timeout, "Timeout", $"{providerName} 下载超时。", null);
         }
         catch (UpdatePackageValidationException exception)
             when (exception.FailureCategory == UpdateIntegrityFailureCategories.InvalidRedirect)
@@ -300,7 +368,7 @@ public static class GitHubUpdateDownloader
         catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
             TryDelete(partialPath);
-            return Failure(UpdateDownloadAttemptState.NetworkError, "Network", "GitHub 下载网络中断。", null);
+            return Failure(UpdateDownloadAttemptState.NetworkError, "Network", $"{providerName} 下载网络中断。", null);
         }
 
         UpdateDownloadAttempt Failure(
@@ -312,16 +380,24 @@ public static class GitHubUpdateDownloader
             progress?.Report(new UpdateDownloadProgress(message, received, null)
             {
                 FailureCategory = category,
+                Provider = transport.Provider,
+                SelectionReason = selectionReason,
+                ProbeLatency = probeLatency,
             });
             return new UpdateDownloadAttempt(
-                1,
+                attemptNumber,
                 safeUrl,
                 state,
                 statusCode,
                 received,
                 stopwatch.Elapsed,
                 category,
-                message);
+                message)
+            {
+                Provider = transport.Provider,
+                SelectionReason = selectionReason,
+                ProbeLatency = probeLatency,
+            };
         }
     }
 
@@ -479,76 +555,6 @@ public static class GitHubUpdateDownloader
     private static string GetVersionDirectory(Version version, UpdateDownloadOptions options) =>
         Path.Combine(options.StagingRootDirectory ?? UpdateDownloader.StagingRootDirectory, version.ToString());
 
-    private static bool TryGetCanonicalGitHubAssetUri(string value, out Uri uri)
-    {
-        if (Uri.TryCreate(value, UriKind.Absolute, out var candidate)
-            && candidate.Scheme == Uri.UriSchemeHttps
-            && string.Equals(candidate.Host, "github.com", StringComparison.OrdinalIgnoreCase))
-        {
-            uri = candidate;
-            return true;
-        }
-
-        uri = null!;
-        return false;
-    }
-
-    private static async Task<HttpResponseMessage> SendPackageRequestAsync(
-        HttpClient client,
-        Uri packageUri,
-        CancellationToken cancellationToken)
-    {
-        var currentUri = packageUri;
-        const int maximumRedirects = 5;
-
-        for (var redirectCount = 0; ; redirectCount++)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
-            var response = await client.SendAsync(
-                request,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken).ConfigureAwait(false);
-
-            if (!IsRedirect(response.StatusCode))
-            {
-                return response;
-            }
-
-            var location = response.Headers.Location;
-            if (location is null)
-            {
-                response.Dispose();
-                throw new UpdatePackageValidationException(
-                    "GitHub 资产请求返回了缺少目标地址的重定向。",
-                    UpdateIntegrityFailureCategories.InvalidRedirect);
-            }
-
-            var nextUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
-            if (!IsTrustedGitHubAssetUri(nextUri) || redirectCount >= maximumRedirects)
-            {
-                response.Dispose();
-                throw new UpdatePackageValidationException(
-                    "GitHub 资产请求被重定向到不受信任或过多的目标地址。",
-                    UpdateIntegrityFailureCategories.InvalidRedirect);
-            }
-
-            response.Dispose();
-            currentUri = nextUri;
-        }
-    }
-
-    private static bool IsRedirect(System.Net.HttpStatusCode statusCode) => statusCode is
-        System.Net.HttpStatusCode.MovedPermanently
-        or System.Net.HttpStatusCode.Redirect
-        or System.Net.HttpStatusCode.RedirectMethod
-        or System.Net.HttpStatusCode.TemporaryRedirect
-        or System.Net.HttpStatusCode.PermanentRedirect;
-
-    private static bool IsTrustedGitHubAssetUri(Uri uri) =>
-        uri.Scheme == Uri.UriSchemeHttps
-        && (string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)
-            || uri.Host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase));
-
     private static void TryDelete(string path)
     {
         try
@@ -590,6 +596,8 @@ public static class GitHubUpdateDownloader
     private static void ValidateOptions(UpdateDownloadOptions options)
     {
         if (options.AttemptTimeout <= TimeSpan.Zero
+            || options.ProbeTimeout <= TimeSpan.Zero
+            || options.GiteeLookupTimeout <= TimeSpan.Zero
             || options.MaximumDownloadBytes <= 0
             || options.MaximumExtractedBytes <= 0
             || options.MaximumExtractedFiles <= 0)

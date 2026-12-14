@@ -47,7 +47,12 @@ public sealed class UpdateCommandSupportTests
                     0,
                     TimeSpan.FromMilliseconds(42),
                     "Http",
-                    "server failed"),
+                    "server failed")
+                {
+                    SelectionReason = "selected",
+                    ProbeLatency = TimeSpan.FromMilliseconds(19.5),
+                    IntegrityResult = "SHA-256",
+                },
             ]);
 
         using var document = JsonDocument.Parse(json);
@@ -57,9 +62,48 @@ public sealed class UpdateCommandSupportTests
         Assert.Equal("download-failed", root.GetProperty("status").GetString());
         Assert.Equal(1, root.GetProperty("exitCode").GetInt32());
         Assert.Equal("Http", attempt.GetProperty("failureCategory").GetString());
+        Assert.Equal("GitHub", attempt.GetProperty("provider").GetString());
+        Assert.Equal("selected", attempt.GetProperty("selectionReason").GetString());
+        Assert.Equal(19.5, attempt.GetProperty("probeLatencyMilliseconds").GetDouble());
+        Assert.Equal("SHA-256", attempt.GetProperty("integrityResult").GetString());
         Assert.Equal(
             "https://github.com/CY68GI/PrinterShareFixer/releases/download/v1.7.0/package.zip",
             attempt.GetProperty("url").GetString());
+        Assert.DoesNotContain("secret", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Json_GiteeAttemptReportsProbeAndIntegrityWithoutQuerySecrets()
+    {
+        var json = UpdateCommandJson.Serialize(
+            "staged",
+            0,
+            "staged",
+            attempts:
+            [
+                new UpdateDownloadAttempt(
+                    1,
+                    "https://gitee.com/CY68EWZRY/PrinterShareFixer/attach_files/42/download/package.zip?token=secret",
+                    UpdateDownloadAttemptState.Succeeded,
+                    200,
+                    1024,
+                    TimeSpan.FromMilliseconds(220),
+                    "None",
+                    "validated")
+                {
+                    Provider = UpdateTransportProvider.Gitee,
+                    ProbeLatency = TimeSpan.FromMilliseconds(18.26),
+                    SelectionReason = "探测延迟最低",
+                    IntegrityResult = "SHA-256",
+                },
+            ]);
+
+        using var document = JsonDocument.Parse(json);
+        var attempt = document.RootElement.GetProperty("attempts")[0];
+        Assert.Equal("Gitee", attempt.GetProperty("provider").GetString());
+        Assert.Equal(18.3, attempt.GetProperty("probeLatencyMilliseconds").GetDouble());
+        Assert.Equal("探测延迟最低", attempt.GetProperty("selectionReason").GetString());
+        Assert.Equal("SHA-256", attempt.GetProperty("integrityResult").GetString());
         Assert.DoesNotContain("secret", json, StringComparison.Ordinal);
     }
 

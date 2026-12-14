@@ -92,14 +92,14 @@ pwsh -NoProfile -File .\package.ps1 -Variant FrameworkDependent
 
 得到：
 
-- `release\PrinterShareFixer-1.7.0-win-x64-requires-dotnet.zip`（需装 .NET 10 运行时，约 54 MB）
+- `release\PrinterShareFixer-1.8.0-win-x64-requires-dotnet.zip`（需装 .NET 10 运行时，约 54 MB）
 
 在 GitHub 上：
 
 1. 仓库右侧 **Releases → Draft a new release**。
-2. **Choose a tag** 选与 `PrinterShareFixer.csproj` 的 `<Version>` 一致的标签（例如 `v1.7.0`）。
+2. **Choose a tag** 选与 `PrinterShareFixer.csproj` 的 `<Version>` 一致的标签（例如 `v1.8.0`）。
 3. 标题和描述可从 `CHANGELOG.md` 对应版本复制。
-4. 推荐直接推送标签，让 GitHub Actions 自动生成 ZIP、`SHA256SUMS.txt` 并发布；手工上传时只附加这一个 ZIP 和校验文件。
+4. 推荐直接推送标签，让 GitHub Actions 自动生成 ZIP、`SHA256SUMS.txt` 并同步发布到 GitHub/Gitee；手工上传时只附加这一个 ZIP 和校验文件。
 5. **Publish release**。
 
 ## 6. 自动化构建（可选，已配好）
@@ -107,7 +107,7 @@ pwsh -NoProfile -File .\package.ps1 -Variant FrameworkDependent
 `.github/workflows/build.yml` 会在推送到 `main` 或提交 Pull Request 时自动：
 编译 → 自检内嵌 PowerShell 脚本 → 运行非 GUI 测试 → 产出不带运行时的统一 ZIP。
 在仓库 **Actions** 页面能看到结果，每次运行的 **Artifacts** 里可下载
-`PrinterShareFixer-release`（保留 7 天）；推送 `v*` 标签时会进入发布 job，只上传统一 ZIP 和 `SHA256SUMS.txt`。
+`PrinterShareFixer-release`（保留 7 天）；推送 `v*` 标签时会进入发布 job，只上传统一 ZIP 和 `SHA256SUMS.txt`。Gitee 发布需要在 GitHub 仓库 Secrets 中设置 `GITEE_ACCESS_TOKEN`，并先把同一个标签推送到 Gitee。
 
 > 若首次运行报 .NET SDK 版本问题，把 `build.yml` 里的 `dotnet-version: '10.0.x'`
 > 改成当时最新版即可。
@@ -123,13 +123,16 @@ pwsh -NoProfile -File .\tools\update-changelog.ps1
 
 # 3) 开发仓库提交 + 打标签
 git add -A
-git commit -m "v1.7.1：..."
-git tag -a v1.7.1 -m "v1.7.1"
+git commit -m "v1.8.0：..."
+git tag -a v1.8.0 -m "v1.8.0"
 
 # 4) 同步到发布目录（会带上新标签），然后推送
 powershell -ExecutionPolicy Bypass -File .\tools\export-github-repo.ps1 -Update
 cd github-repo
 git push --follow-tags
+git remote add gitee git@gitee.com:CY68EWZRY/PrinterShareFixer.git
+git push gitee main
+git push gitee --tags
 
 # 5) 回根目录打包；推送标签后由 GitHub Actions 自动发布 Release
 cd ..

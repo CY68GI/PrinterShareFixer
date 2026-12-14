@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $target = Join-Path $root 'CHANGELOG.md'
 
-$markdown = & dotnet run --project "$root\src\PrinterShareFixer" --no-build -- version --markdown
+$markdown = & dotnet run --project "$root\src\PrinterShareFixer" -c Release --no-build -- version --markdown
 if ($LASTEXITCODE -ne 0) {
     throw 'PrinterShareFixer version --markdown failed; build the unified project first (build.ps1).'
 }

@@ -35,4 +35,23 @@ public sealed class UpdateProgressFormatterTests
         Assert.DoesNotContain("token=", text, StringComparison.Ordinal);
         Assert.DoesNotContain("signature=", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Format_IncludesProviderProbeSelectionAndIntegrityDiagnostics()
+    {
+        var progress = new UpdateDownloadProgress("下载完成", 100, 100)
+        {
+            Provider = UpdateTransportProvider.Gitee,
+            ProbeLatency = TimeSpan.FromMilliseconds(23.4),
+            SelectionReason = "探测延迟最低",
+            IntegrityResult = "SHA-256",
+        };
+
+        var text = UpdateProgressFormatter.Format(progress);
+
+        Assert.Contains("平台：Gitee", text, StringComparison.Ordinal);
+        Assert.Contains("探测：23 ms", text, StringComparison.Ordinal);
+        Assert.Contains("选择：探测延迟最低", text, StringComparison.Ordinal);
+        Assert.Contains("完整性：SHA-256", text, StringComparison.Ordinal);
+    }
 }

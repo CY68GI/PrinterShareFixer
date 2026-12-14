@@ -7,6 +7,21 @@ public static class UpdateProgressFormatter
     {
         ArgumentNullException.ThrowIfNull(progress);
         var parts = new List<string> { progress.Stage };
+        if (progress.Provider is { } provider)
+        {
+            parts.Add($"平台：{GetProviderName(provider)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(progress.SelectionReason))
+        {
+            parts.Add($"选择：{progress.SelectionReason}");
+        }
+
+        if (progress.ProbeLatency is { } latency)
+        {
+            parts.Add($"探测：{latency.TotalMilliseconds:F0} ms");
+        }
+
         if (!string.IsNullOrWhiteSpace(progress.FailureCategory))
         {
             parts.Add($"失败类别：{progress.FailureCategory}");
@@ -25,4 +40,11 @@ public static class UpdateProgressFormatter
 
         return text;
     }
+
+    private static string GetProviderName(UpdateTransportProvider provider) => provider switch
+    {
+        UpdateTransportProvider.GitHub => "GitHub",
+        UpdateTransportProvider.Gitee => "Gitee",
+        _ => provider.ToString(),
+    };
 }

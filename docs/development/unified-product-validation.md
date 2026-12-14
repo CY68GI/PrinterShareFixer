@@ -1,12 +1,12 @@
 # Unified Product Validation
 
-Validation date: 2026-11-30. Test host: Windows 10 Pro 22H2 build 19045.3803, x64.
+Validation date: 2026-12-14. Test host: Windows 10 Pro 22H2 build 19045.3803, x64.
 
 ## Build and Automated Tests
 
 - Clean restore and Release build succeeded after removing generated `build/` output.
-- Release non-GUI test suite: 104 passed, 0 failed, 0 skipped; update integration subset: 12 passed.
-- Update-specific GitHub-only tests: 6 passed; SMB signing non-regression tests: 4 passed; GUI package static checks passed. Interactive GUI smoke was not run in this non-interactive session.
+- Release non-GUI test suite: 157 passed, 0 failed, 0 skipped; update integration subset: 14 passed.
+- Gitee routing/probe/fallback tests passed; SMB signing non-regression tests: 4 passed; GUI package static checks passed. Interactive GUI smoke was not run in this non-interactive session.
 - Architecture check and package-layout self-test passed.
 - Embedded PowerShell script check: 67 scripts, no syntax errors.
 
@@ -27,7 +27,7 @@ Commands were run through the packaged `psfix.cmd`:
 | Command | Result |
 | --- | --- |
 | `help` | Exit `0`, Chinese UTF-8 help rendered correctly |
-| `version` | Exit `0`, reported `v1.6.0` |
+| `version` | Exit `0`, reported `v1.8.0` |
 | `plan win10-provider` | Exit `0`, printed the provider plan |
 | `run win10-provider` | Exit `0`, preview mode only |
 | `invalid-command` | Exit `1`, printed `未知命令` |
@@ -49,16 +49,18 @@ Temporary-directory tests cover:
 - migration does not run when the application-directory swap fails;
 - a simulated old two-directory package becomes the unified one-primary-executable layout.
 
-## GitHub-Only Update Delivery Cleanup
+## GitHub Metadata and Gitee Transport Validation
 
-Validation date: 2026-12-12. The final update policy does not use mirror/proxy selection, a signed update manifest, ECDSA keys, Authenticode, PFX files, publisher certificates, certificate-store changes or release-signing Secrets.
+Validation date: 2026-12-14. GitHub Release metadata remains the version and SHA-256 authority. Gitee Release is a transport-only route selected by observed reachability/latency; the update policy does not use IP geolocation, system region/locale, arbitrary mirrors, a signed update manifest, ECDSA keys, Authenticode, PFX files, publisher certificates, certificate-store changes or update-signing Secrets.
 
 - The previous certificate-free signed-manifest fixture is superseded and is not part of the final update workflow.
 - `tools/test-release-checksums.ps1` passed with exact expected release files and rejected empty, missing, duplicate, unknown, malformed and mismatched checksum fixtures.
 - `tools/test-release-artifacts.ps1` passed with a synthetic unified ZIP; it accepted the matching `SHA256SUMS.txt` candidate and rejected unrelated signing metadata and a corrupted package.
 - The release workflow now separates read-only build checks from the tag-only publish job, requires the tag to match the product version, verifies the candidate, removes stale Release assets, and checks the public Release assets and GitHub-provided ZIP digest.
+- Gitee publication/verifier self-tests passed for create/update planning, stale expected attachment removal, missing/duplicate/oversized assets, untrusted URLs and hash mismatch rejection.
+- Loopback tests cover Gitee exact tag/filename lookup, GitHub/Gitee latency selection, one safe fallback, Gitee hash mismatch followed by GitHub, both endpoints failing, and unchanged staging/rollback safety.
 
-The disposable packaged-update process evidence from the earlier implementation remains applicable to directory replacement, backup, rollback and restart handling. Final GitHub-only packaged-update and published-release evidence is recorded separately when the release gates pass.
+The disposable packaged-update process evidence from the earlier implementation remains applicable to directory replacement, backup, rollback and restart handling. Final GitHub/Gitee packaged-update and published-release evidence is recorded separately when the release gates pass.
 
 ## Printer-Sharing Regression Matrix
 
@@ -96,7 +98,7 @@ The final `release/` directory was then rebuilt with the framework-dependent pac
 Final framework-dependent archive SHA-256:
 
 ```text
-1A0C04E449B0531AB0D21953F249B97EF6451792822FEEF2E76731C3E78DA503
+5B184E03CF889F3AA2B32109F2752E2659815F861A8E00C16FD66A0A840708B8
 ```
 
 ## Automatic Update From Previous Layout

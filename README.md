@@ -27,13 +27,14 @@ connects to it).
   受保护的打印模式（WPP）。
 - **可观测**：修复前检测、逐项进度、每步耗时、完整日志；修改前自动备份注册表，可回滚。
 - **客户端连通性诊断**：填入对方电脑名或 IP，自动测试名称解析、ping、TCP 445/135、共享列表。
-- **应用内自动更新**：设置里「检查更新」→「立即更新并重启」，自动从 GitHub Releases 下载、校验、替换并重启，不用重新下载整个包。
+- **应用内自动更新**：设置里「检查更新」→「立即更新并重启」，自动从 GitHub/Gitee Release 选择更快通道下载，使用 GitHub 的 SHA-256 校验、替换并重启，不用重新下载整个包。
 - **命令行兼容入口 `psfix.cmd`**：`detect` / `plan` / `run` / `version` / `diag`，与 GUI 共用同一个 `PrinterShareFixer.exe`，适合批量部署与远程排查。
 - 界面使用 WinUI 3（Windows App SDK 2.4 + .NET 10），自带应用图标，支持深浅色主题。
 
 ## 下载
 
-到 [Releases](https://github.com/CY68GI/PrinterShareFixer/releases) 页面下载（`Releases → 最新版本 → Assets`）：
+到 [GitHub Releases](https://github.com/CY68GI/PrinterShareFixer/releases) 页面下载（`Releases → 最新版本 → Assets`）。
+国内网络也可以使用 [Gitee Releases](https://gitee.com/CY68EWZRY/PrinterShareFixer/releases) 手动下载同一 ZIP：
 
 | 压缩包 | 体积 | 说明 |
 | --- | --- | --- |
@@ -94,15 +95,16 @@ Windows App SDK 已随程序打包，所以唯一的额外依赖就是 .NET 运�
 
 细节与安全设计：
 
-- 自动更新只使用本仓库的 GitHub Releases；不探测、切换或回退到自定义镜像和公共 GitHub 代理；
-- 每个 ZIP 都必须取得 GitHub Release 元数据中的可信 SHA-256；缺少哈希、摘要格式错误或摘要不符时，更新会在替换前停止；
+- 自动更新以 GitHub Release 元数据为唯一版本和 SHA-256 权威；Gitee Release 只提供同一版本、同一文件名的 ZIP 下载通道；
+- 会在下载前同时探测 GitHub 与 Gitee 下载端点，按实际连通性和延迟选择；不使用 IP、系统区域或语言判断国内外；
+- 如果首选通道失败或 Gitee 文件哈希不匹配，最多回退到另一个匹配通道一次；所有下载都必须取得 GitHub Release 元数据中的可信 SHA-256，缺少哈希、摘要格式错误或摘要不符时，更新会在替换前停止；
 - 下载后还会检查 ZIP 路径、文件数量、解压总量和暂存目录，拒绝目录穿越、ZIP 炸弹及不符合产品布局的内容；
 - 校验失败会删除未验证文件并报错，**不会替换**正在使用的程序；
 - 切换失败会自动还原成旧版本，整个过程记录在 `%ProgramData%\PrinterShareFixer\Logs\update-*.log`；
 - 只替换程序目录，日志与注册表备份都在 `%ProgramData%` 下，**用户数据不受影响**；
 - 老版本目录会保留为 `<目录名>.old-<时间戳>` 作为回滚点，下次更新时自动清理更早的备份；
-- GitHub 不可用时，程序仍可正常使用，界面和 CLI 会给出 `https://github.com/CY68GI/PrinterShareFixer/releases/latest` 供手动下载；
-- 更新 ZIP 不要求 Authenticode 或其他代码签名证书。GitHub 仓库权限与 HTTPS 是自动更新采用的信任边界；仓库若被攻破，攻击者可能发布不同代码；
+- GitHub 元数据不可用时，程序仍可正常使用，界面和 CLI 会给出手动下载入口：`https://github.com/CY68GI/PrinterShareFixer/releases/latest` 和 `https://gitee.com/CY68EWZRY/PrinterShareFixer/releases`；
+- 更新 ZIP 不要求 Authenticode 或其他代码签名证书。GitHub 仓库权限与 HTTPS 是自动更新的版本/摘要信任边界；Gitee 仓库只承担传输，Gitee 自身摘要不作为信任根；
 - EXE 未做数字签名，Windows 可能显示“未知发布者”或 SmartScreen 提示；只在确认来源是本仓库 Release 且 SHA-256 匹配后继续运行；
 - 程序目录不可写（只读介质、网络共享）时会失败并提示手动更新，不会破坏现有安装。
 
@@ -115,15 +117,15 @@ psfix.cmd update --stage
 
 `--json` 在 stdout 只输出一个 JSON 文档；`--stage` 只下载、校验和解压到暂存目录。退出码：`0` 成功或已最新，`1` 检查/下载/校验失败，`2` 参数错误，`130` 取消。完整字段和常见错误见 [更新故障排查](docs/update-troubleshooting.md)。
 
-维护者打 `v*` 标签时，工作流会编译、测试并打包唯一的框架依赖 ZIP，同时生成 `SHA256SUMS.txt`，校验标签与产品版本后发布到对应 GitHub Release，再从公开 API/下载地址复核资产大小和哈希。自动更新不需要更新签名密钥、镜像服务或发布用 Secrets；GitHub 自身提供的 Release 元数据和 ZIP 摘要就是更新检查使用的数据。发布步骤见 [发布指南](docs/development/releasing.md)。
+维护者打 `v*` 标签时，工作流会编译、测试并打包唯一的框架依赖 ZIP，同时生成 `SHA256SUMS.txt`，校验标签与产品版本后发布到 GitHub Release 和 Gitee Release，再从公开 API/下载地址复核两个平台的文件名、大小和 SHA-256。Gitee 的 `GITEE_ACCESS_TOKEN` 仅是发布凭据，不是更新签名密钥；GitHub 自身提供的 Release 元数据和 ZIP 摘要仍是更新检查使用的信任数据。发布步骤见 [发布指南](docs/development/releasing.md)。
 
-## 1.7.0 更新说明
+## 1.8.0 更新说明
 
-- 自动更新只使用 GitHub Releases，移除镜像、公共代理、更新源策略及对应设置和命令行参数。
-- 强制校验 GitHub Release 元数据中的 ZIP SHA-256，同时保留安全解压、暂存目录校验、目录切换、备份和回滚。
-- 移除更新清单签名、公钥、签名资产和签名 Secrets；GitHub 仓库权限与 HTTPS 是更新采用的信任边界。
-- GitHub 不可用时提供 Release 手动下载地址；不要求 Authenticode，接受 SmartScreen 可能显示“未知发布者”的限制。
-- 本次仅调整应用更新与发布链路，SMB 签名诊断、兼容修复选项和打印机共享功能保持不变。
+- 自动更新新增 Gitee Release 传输通道；GitHub 继续提供版本号、文件名和 SHA-256，Gitee 只负责国内 ZIP 下载。
+- 下载前同时探测 GitHub/Gitee 端点，按实际延迟和连通性选择；不使用 IP、系统区域或语言判断国内外。
+- 首选通道失败或 Gitee 哈希不匹配时只做一次安全回退，所有字节最终仍须匹配 GitHub SHA-256。
+- Gitee Release 按精确 tag 和文件名定位，Gitee 自身摘要不作为信任根；GitHub 元数据和 HTTPS 仍是版本/完整性信任边界。
+- 发布流程同步上传同一个 ZIP 和 `SHA256SUMS.txt` 到两个平台；发布凭据不是更新签名密钥，SMB 签名诊断和打印机共享修复保持不变。
 
 ## 详细诊断报告
 
@@ -194,7 +196,7 @@ RPC 隐私认证未关闭、驱动安装受限、受保护的打印模式开启�
 ├─ packaging/                            打包时附带的文件（运行前必读、启动脚本）
 ├─ tools/                                开发用脚本（内嵌 PowerShell 脚本语法自检等）
 ├─ assets/icon/                          图标母版与生成脚本
-├─ .github/workflows/build.yml           GitHub Actions：编译、测试、打包并上传 zip
+├─ .github/workflows/build.yml           GitHub Actions：编译、测试、打包并同步发布到 GitHub/Gitee
 ├─ build.ps1                             编译（输出到 build/）
 ├─ package.ps1                           打包（默认精简版；-Variant All 可生成两种版本）
 ├─ preview-ui.ps1                        免提权的界面预览版（开发调试用）

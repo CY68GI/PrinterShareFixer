@@ -20,7 +20,7 @@ dotnet build PrinterShareFixer.sln -c Release --no-restore
 dotnet test PrinterShareFixer.sln -c Release --no-restore
 ```
 
-The test project is not part of the shipped product. It covers command classification, exit codes, cancellation, elevation decisions, GitHub-only update asset selection, mandatory SHA-256, certificate-free unsigned packages, download/ZIP limits, trusted redirects, source-tree cleanup, and process-level CLI/GUI smoke tests.
+The test project is not part of the shipped product. It covers command classification, exit codes, cancellation, elevation decisions, GitHub/Gitee update transport selection, mandatory GitHub SHA-256, certificate-free unsigned packages, download/ZIP limits, trusted redirects, source-tree cleanup, and process-level CLI/GUI smoke tests.
 
 On a non-interactive CI agent that cannot create a desktop window, run the non-GUI tests with:
 
@@ -80,13 +80,16 @@ The deterministic end-to-end update suite uses real loopback `TcpListener` HTTP 
 dotnet test tests\PrinterShareFixer.Tests\PrinterShareFixer.Tests.csproj --filter "Category=UpdateIntegration"
 ```
 
-This suite covers the canonical GitHub metadata/digest path, transport failures, integrity rejection and replacement safety. It opens only dynamic `127.0.0.1` ports and can run fully offline. `GitHubLoopbackHandler` maps the canonical GitHub asset URL to a local server; it does not model a product-operated mirror or proxy.
+This suite covers the canonical GitHub metadata/digest path, Gitee exact-tag/asset lookup, transport probing, one safe fallback, integrity rejection and replacement safety. It opens only dynamic `127.0.0.1` ports and can run fully offline. The loopback handler maps canonical GitHub and Gitee test endpoints; it does not model a user-defined mirror or a project-operated proxy.
 
 Coverage includes:
 
 - release metadata belonging to the expected repository and tag;
-- a single canonical GitHub asset URL, with no probe or download when legacy mirror variables are present;
-- HTTP/network/timeout failure and the canonical manual-download fallback;
+- Gitee Release metadata must match the exact GitHub tag and ZIP filename; Gitee digest fields are ignored as authority;
+- concurrent GitHub/Gitee endpoint probes select the lower-latency reachable endpoint without IP or region detection;
+- one bounded fallback between the two matching endpoints, with no arbitrary source URLs;
+- Gitee staging and Gitee hash mismatch followed by the GitHub path;
+- HTTP/network/timeout failure and both manual Release links;
 - missing/malformed/truncated/mismatched SHA-256 and cleanup of rejected artifacts;
 - unsigned executable acceptance when the ZIP matches the GitHub metadata digest;
 - oversized HTTP responses, excessive extracted size/file counts, duplicate paths, and ZIP traversal;
@@ -103,9 +106,10 @@ Run the deterministic release-script tests before tagging:
 ```powershell
 pwsh -NoProfile -File tools/test-release-checksums.ps1
 pwsh -NoProfile -File tools/test-release-artifacts.ps1
+pwsh -NoProfile -File tools/test-gitee-release-artifacts.ps1
 ```
 
-The checksum test rejects empty, missing, duplicate, unknown, malformed and mismatched entries. The artifact test builds a synthetic unified ZIP, verifies generator/checker agreement, and rejects unrelated signing metadata or a checksum mismatch. See `docs/development/releasing.md` for the tag workflow and public-release verification.
+The checksum test rejects empty, missing, duplicate, unknown, malformed and mismatched entries. The artifact test builds a synthetic unified ZIP, verifies generator/checker agreement, and rejects unrelated signing metadata or a checksum mismatch. The Gitee tests cover create/update planning, stale expected attachment removal, missing/duplicate/oversized assets, untrusted URLs and hash mismatches without network access. See `docs/development/releasing.md` for the tag workflow and public-release verification.
 
 ```powershell
 pwsh -NoProfile -File tools/check-gui-package.ps1

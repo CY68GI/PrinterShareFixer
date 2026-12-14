@@ -1,5 +1,5 @@
 <#
-    Static guard for the GitHub-only, unsigned release pipeline.
+    Static guard for the GitHub/Gitee, unsigned release pipeline.
 #>
 param(
     [string]$WorkflowPath = (Join-Path $PSScriptRoot '..\.github\workflows\build.yml')
@@ -15,11 +15,18 @@ $workflow = Get-Content -LiteralPath $workflowPath -Raw -Encoding UTF8
 
 $forbidden = [ordered]@{
     'update signing secret' = ('PSF_UPDATE_' + 'SIGNING')
-    'configured repository secret' = '\bsecrets\.'
     'signed update manifest' = ('latest' + '\.json')
     'update public key' = ('update' + '-public-keys')
     'update mirror source' = ('PSF_UPDATE_' + 'MIRROR')
     'code signing tool' = '(?i)\bsigntool\b|PSF_CODESIGN'
+}
+
+$secretNames = [regex]::Matches($workflow, '\bsecrets\.([A-Za-z0-9_]+)') |
+    ForEach-Object { $_.Groups[1].Value } |
+    Sort-Object -Unique
+$unexpectedSecrets = @($secretNames | Where-Object { $_ -ne 'GITEE_ACCESS_TOKEN' })
+if ($unexpectedSecrets.Count -gt 0) {
+    throw "Release workflow references unexpected secret(s): $($unexpectedSecrets -join ', ')"
 }
 foreach ($entry in $forbidden.GetEnumerator()) {
     if ($workflow -match $entry.Value) {
@@ -45,6 +52,10 @@ foreach ($required in @(
     'tools/test-release-artifacts.ps1',
     'release/*.zip',
     'release/SHA256SUMS.txt',
+    'tools/test-gitee-release-artifacts.ps1',
+    'tools/publish-gitee-release.ps1',
+    'tools/verify-gitee-release.ps1',
+    'GITEE_ACCESS_TOKEN',
     'tools/verify-github-release.ps1',
     'gh release create',
     'gh release upload'
@@ -54,4 +65,4 @@ foreach ($required in @(
     }
 }
 
-Write-Host 'Release workflow check passed: GitHub-only assets, no signing/custom secrets, write access limited to publish.' -ForegroundColor Green
+Write-Host 'Release workflow check passed: GitHub/Gitee assets, no update-signing secrets, write access limited to publish.' -ForegroundColor Green

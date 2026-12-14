@@ -66,6 +66,7 @@
                             Visibility="Collapsed"
                             Click="OnApplyUpdateClick" />
                         <Button x:Name="OpenDownloadPageButton" Content="打开下载页" Click="OnOpenDownloadPageClick" />
+                        <Button Content="打开 Gitee 下载页" Click="OnOpenGiteeDownloadPageClick" />
                     </StackPanel>
                 </StackPanel>
             </Border>
