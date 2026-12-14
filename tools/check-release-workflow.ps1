@@ -41,10 +41,10 @@ if ($publishIndex -lt 0) {
 $buildJob = $workflow.Substring(0, $publishIndex)
 $publishJob = $workflow.Substring($publishIndex)
 
-if ($buildJob -match '(?m)^ {4}permissions:[ \t]*\r?\n {6}contents:[ \t]*write[ \t]*$') {
+if ($buildJob -match '(?m)^ {4}permissions:[ \t]*\r?\n {6}contents:[ \t]*write[ \t]*\r?$') {
     throw 'The build job must not receive contents write permission.'
 }
-if ($publishJob -notmatch '(?m)^ {4}permissions:[ \t]*\r?\n {6}contents:[ \t]*write[ \t]*$') {
+if ($publishJob -notmatch '(?m)^ {4}permissions:[ \t]*\r?\n {6}contents:[ \t]*write[ \t]*\r?$') {
     throw 'The publish job must receive contents write permission.'
 }
 
